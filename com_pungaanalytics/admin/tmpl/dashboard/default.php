@@ -291,6 +291,11 @@ $dashboardSortDefinitions['networks'] = [
 		'automated_pageviews' => ['property' => 'automated_pageviews', 'type' => 'number'],
 		'bot_pageviews' => ['property' => 'bot_pageviews', 'type' => 'number'],
 		'total_pageviews' => ['property' => 'total_pageviews', 'type' => 'number'],
+		'human_404' => ['property' => 'human_404', 'type' => 'number'],
+		'automated_404' => ['property' => 'automated_404', 'type' => 'number'],
+		'bot_404' => ['property' => 'bot_404', 'type' => 'number'],
+		'errors' => ['property' => 'errors', 'type' => 'number'],
+		'rate' => ['property' => 'rate', 'type' => 'number'],
 	],
 ];
 
@@ -357,7 +362,7 @@ $getDashboardSortValue = static function (
 	string $table,
 	string $field,
 	object $row
-) use ($dashboardSortDefinitions, $rankingTableKeys, $countryName, $eventItemSortLabel, $sourceLabels): int|string
+) use ($dashboardSortDefinitions, $rankingTableKeys, $countryName, $eventItemSortLabel, $sourceLabels): int|float|string
 {
 	if (\in_array($table, $rankingTableKeys, true) && $field === 'title')
 	{
@@ -386,7 +391,7 @@ $getDashboardSortValue = static function (
 	$value = $row->{$property} ?? '';
 
 	return $dashboardSortDefinitions[$table]['fields'][$field]['type'] === 'number'
-		? (int) $value
+		? (float) $value
 		: (string) $value;
 };
 $sortDashboardRows = static function (array $rows, string $table) use (
@@ -417,7 +422,7 @@ $sortDashboardRows = static function (array $rows, string $table) use (
 			$leftValue = $getDashboardSortValue($table, $field, $left['row']);
 			$rightValue = $getDashboardSortValue($table, $field, $right['row']);
 			$comparison = $type === 'number'
-				? ((int) $leftValue <=> (int) $rightValue)
+				? ((float) $leftValue <=> (float) $rightValue)
 				: strnatcasecmp((string) $leftValue, (string) $rightValue);
 
 			if ($comparison === 0)
@@ -663,14 +668,6 @@ $systemNeedsAttention = $this->countryStatus === []
 	|| !(bool) ($this->countryStatus['files_ready'] ?? false)
 	|| $this->asnStatus === []
 	|| !(bool) ($this->asnStatus['files_ready'] ?? false);
-$dashboardViewIds = [
-	'overview' => 'pa-dashboard-overview',
-	'traffic' => 'pa-dashboard-traffic',
-	'content' => 'pa-dashboard-content',
-	'audience' => 'pa-dashboard-audience',
-	'quality' => 'pa-dashboard-quality',
-	'system' => 'pa-dashboard-system',
-];
 $dashboardPageLabels = [
 	'overview' => Text::_('COM_PUNGAANALYTICS_OVERVIEW'),
 	'traffic' => Text::_('COM_PUNGAANALYTICS_TRAFFIC'),
@@ -678,91 +675,13 @@ $dashboardPageLabels = [
 	'audience' => Text::_('COM_PUNGAANALYTICS_AUDIENCE'),
 	'quality' => Text::_('COM_PUNGAANALYTICS_TRAFFIC_QUALITY'),
 	'system' => Text::_('COM_PUNGAANALYTICS_SYSTEM'),
+	'logins' => Text::_('COM_PUNGAANALYTICS_LOGINS'),
 ];
-$sortTableViews = [
-	'activity' => 'traffic',
-	'hours' => 'traffic',
-	'weekdays' => 'traffic',
-	'sources' => 'traffic',
-	'referrers' => 'traffic',
-	'referrerdetails' => 'traffic',
-	'pages' => 'content',
-	'notfound' => 'content',
-	'events' => 'content',
-	'countries' => 'audience',
-	'networks' => 'audience',
-	'languages' => 'audience',
-	'devices' => 'audience',
-	'browsers' => 'audience',
-	'bots' => 'quality',
-	'automationcountries' => 'quality',
-	'automationnetworks' => 'quality',
-	'automationpaths' => 'quality',
-	'automationreasons' => 'quality',
-	'humanoutliers' => 'quality',
-];
-
-foreach ($rankingTableKeys as $rankingTableKey)
-{
-	$sortTableViews[(string) $rankingTableKey] = 'content';
-}
-
-$requestedDashboardView = strtolower(Factory::getApplication()->input->getCmd('dashboardview', ''));
-$activeDashboardView = isset($dashboardViewIds[$requestedDashboardView])
-	? $requestedDashboardView
-	: ($sortTableViews[$this->sortTable] ?? 'overview');
-
-$app = Factory::getApplication();
-$requestedTrafficView = strtolower($app->input->getCmd('trafficview', ''));
-if ($requestedTrafficView === '')
-{
-	$requestedTrafficView = strtolower((string) $app->getUserState('com_pungaanalytics.dashboard.trafficview', 'activity'));
-}
-$activeTrafficView = match (true)
-{
-	\in_array($this->sortTable, ['activity', 'hours', 'weekdays'], true) => 'activity',
-	\in_array($this->sortTable, ['sources', 'referrers', 'referrerdetails'], true) => 'acquisition',
-	\in_array($requestedTrafficView, ['activity', 'sessions', 'acquisition'], true) => $requestedTrafficView,
-	default => 'activity',
-};
-$requestedContentView = strtolower($app->input->getCmd('contentview', ''));
-if ($requestedContentView === '')
-{
-	$requestedContentView = strtolower((string) $app->getUserState('com_pungaanalytics.dashboard.contentview', 'pages'));
-}
-$activeContentView = match (true)
-{
-	\in_array($this->sortTable, ['pages', 'notfound'], true) => 'pages',
-	\in_array($this->sortTable, $rankingTableKeys, true) => 'engagement',
-	$this->sortTable === 'events' => 'events',
-	$requestedContentView === 'engagement' && $rankingDefinitions === [] => 'pages',
-	\in_array($requestedContentView, ['pages', 'engagement', 'events'], true) => $requestedContentView,
-	default => 'pages',
-};
-$audienceViews = ['countries', 'networks', 'languages', 'devices', 'browsers'];
-$requestedAudienceView = strtolower($app->input->getCmd('audienceview', ''));
-if ($requestedAudienceView === '')
-{
-	$requestedAudienceView = strtolower((string) $app->getUserState('com_pungaanalytics.dashboard.audienceview', 'countries'));
-}
-$activeAudienceView = \in_array($this->sortTable, $audienceViews, true)
-	? $this->sortTable
-	: (\in_array($requestedAudienceView, $audienceViews, true) ? $requestedAudienceView : 'countries');
-$requestedQualityView = strtolower($app->input->getCmd('qualityview', ''));
-if ($requestedQualityView === '')
-{
-	$requestedQualityView = strtolower((string) $app->getUserState('com_pungaanalytics.dashboard.qualityview', 'automated'));
-}
-$activeQualityView = $this->sortTable === 'bots'
-	? 'bots'
-	: (str_starts_with($this->sortTable, 'automation') || $this->sortTable === 'humanoutliers'
-		? 'automated'
-		: (\in_array($requestedQualityView, ['automated', 'bots'], true) ? $requestedQualityView : 'automated'));
-
-$app->setUserState('com_pungaanalytics.dashboard.trafficview', $activeTrafficView);
-$app->setUserState('com_pungaanalytics.dashboard.contentview', $activeContentView);
-$app->setUserState('com_pungaanalytics.dashboard.audienceview', $activeAudienceView);
-$app->setUserState('com_pungaanalytics.dashboard.qualityview', $activeQualityView);
+$activeDashboardView = $this->navigation['activeDashboardView'];
+$activeTrafficView = $this->navigation['activeTrafficView'];
+$activeContentView = $this->navigation['activeContentView'];
+$activeAudienceView = $this->navigation['activeAudienceView'];
+$activeQualityView = $this->navigation['activeQualityView'];
 $dashboardBaseUrl = static function (string $view, string $childView = '') use ($selectedRange): string
 {
 	$query = [
@@ -803,6 +722,13 @@ foreach ($this->data['customEventRankings'] ?? [] as $ranking)
 	}
 }
 ?>
+<?php if ($activeDashboardView === 'overview' && !$this->showHighlights) : ?>
+<form action="<?php echo Route::_('index.php?option=com_pungaanalytics&dashboardview=overview'); ?>" method="post" id="paHighlightsForm">
+	<input type="hidden" name="highlights" value="1">
+	<input type="hidden" name="days" value="<?php echo $escape($selectedRange); ?>">
+	<?php echo HTMLHelper::_('form.token'); ?>
+</form>
+<?php endif; ?>
 <form action="<?php echo Route::_('index.php?option=com_pungaanalytics'); ?>" method="post" id="paRangeForm">
 	<input type="hidden" name="option" value="com_pungaanalytics">
 	<input type="hidden" name="task" value="dashboard.setRange">
@@ -871,6 +797,9 @@ foreach ($this->data['customEventRankings'] ?? [] as $ranking)
 							</article>
 						<?php endforeach; ?>
 					</section>
+					<?php if (!$this->showHighlights) : ?>
+					<button type="submit" class="btn btn-outline-secondary" form="paHighlightsForm"><?php echo Text::_('COM_PUNGAANALYTICS_SHOW_HIGHLIGHTS'); ?></button>
+					<?php else : ?>
 					<div class="pa-overview-highlights">
 						<a class="pa-highlight" href="<?php echo $dashboardBaseUrl('content', 'pages'); ?>">
 							<span class="pa-highlight__label"><?php echo Text::_('COM_PUNGAANALYTICS_TOP_PAGES'); ?></span>
@@ -895,13 +824,18 @@ foreach ($this->data['customEventRankings'] ?? [] as $ranking)
 							</a>
 						<?php endif; ?>
 					</div>
+					<?php endif; ?>
 				</div>
 				<?php endif; ?>
 
 				<?php if ($activeDashboardView === 'traffic') : ?>
 				<div class="pa-dashboard-tab">
-					<?php echo HTMLHelper::_('uitab.startTabSet', 'pungaAnalyticsTrafficTabs', ['active' => 'pa-traffic-' . $activeTrafficView, 'breakpoint' => 768]); ?>
-				<?php echo HTMLHelper::_('uitab.addTab', 'pungaAnalyticsTrafficTabs', 'pa-traffic-activity', Text::_('COM_PUNGAANALYTICS_ACTIVITY')); ?>				<div class="pa-dashboard-tab">
+					<nav class="nav nav-tabs mb-3">
+					<a class="nav-link<?php echo $activeTrafficView === 'activity' ? ' active' : ''; ?>" href="<?php echo $dashboardBaseUrl('traffic', 'activity'); ?>"><?php echo Text::_('COM_PUNGAANALYTICS_ACTIVITY'); ?></a>
+					<a class="nav-link<?php echo $activeTrafficView === 'sessions' ? ' active' : ''; ?>" href="<?php echo $dashboardBaseUrl('traffic', 'sessions'); ?>"><?php echo Text::_('COM_PUNGAANALYTICS_SESSIONS'); ?></a>
+					<a class="nav-link<?php echo $activeTrafficView === 'acquisition' ? ' active' : ''; ?>" href="<?php echo $dashboardBaseUrl('traffic', 'acquisition'); ?>"><?php echo Text::_('COM_PUNGAANALYTICS_ACQUISITION'); ?></a>
+				</nav>
+				<?php if ($activeTrafficView === 'activity') : ?>				<div class="pa-dashboard-tab">
 					<section class="pa-panel pa-panel--wide">
 						<header class="pa-panel__header">
 							<h3><?php echo Text::_('COM_PUNGAANALYTICS_ACTIVITY_TREND'); ?></h3>
@@ -1124,10 +1058,10 @@ foreach ($this->data['customEventRankings'] ?? [] as $ranking)
 						</div>
 					</section>
 				</div>
-				<?php echo HTMLHelper::_('uitab.endTab'); ?>
+				<?php endif; ?>
 
 
-				<?php echo HTMLHelper::_('uitab.addTab', 'pungaAnalyticsTrafficTabs', 'pa-traffic-sessions', Text::_('COM_PUNGAANALYTICS_SESSIONS')); ?>				<div class="pa-dashboard-tab">
+				<?php if ($activeTrafficView === 'sessions') : ?>				<div class="pa-dashboard-tab">
 					<p class="pa-session-note"><?php echo Text::_('COM_PUNGAANALYTICS_SESSIONS_NOTE'); ?></p>
 					<section class="pa-summary-metrics" aria-label="<?php echo Text::_('COM_PUNGAANALYTICS_SESSION_SUMMARY'); ?>">
 						<article class="pa-summary-metric">
@@ -1230,9 +1164,9 @@ foreach ($this->data['customEventRankings'] ?? [] as $ranking)
 						</section>
 					</div>
 				</div>
-				<?php echo HTMLHelper::_('uitab.endTab'); ?>
+				<?php endif; ?>
 
-				<?php echo HTMLHelper::_('uitab.addTab', 'pungaAnalyticsTrafficTabs', 'pa-traffic-acquisition', Text::_('COM_PUNGAANALYTICS_ACQUISITION')); ?>				<div class="pa-dashboard-tab">
+				<?php if ($activeTrafficView === 'acquisition') : ?>				<div class="pa-dashboard-tab">
 					<div class="pa-grid">
 						<?php
 						$acquisitionTables = [
@@ -1328,16 +1262,20 @@ foreach ($this->data['customEventRankings'] ?? [] as $ranking)
 						</div>
 					</section>
 </div>
-				<?php echo HTMLHelper::_('uitab.endTab'); ?>
+				<?php endif; ?>
 
-					<?php echo HTMLHelper::_('uitab.endTabSet'); ?>
+					
 				</div>
 				<?php endif; ?>
 
 				<?php if ($activeDashboardView === 'content') : ?>
 				<div class="pa-dashboard-tab">
-					<?php echo HTMLHelper::_('uitab.startTabSet', 'pungaAnalyticsContentTabs', ['active' => 'pa-content-' . $activeContentView, 'breakpoint' => 768]); ?>
-				<?php echo HTMLHelper::_('uitab.addTab', 'pungaAnalyticsContentTabs', 'pa-content-pages', Text::_('COM_PUNGAANALYTICS_CONTENT')); ?>				<div class="pa-dashboard-tab">
+					<nav class="nav nav-tabs mb-3">
+					<a class="nav-link<?php echo $activeContentView === 'pages' ? ' active' : ''; ?>" href="<?php echo $dashboardBaseUrl('content', 'pages'); ?>"><?php echo Text::_('COM_PUNGAANALYTICS_CONTENT'); ?></a>
+<?php if ($rankingDefinitions !== []) : ?><a class="nav-link<?php echo $activeContentView === 'engagement' ? ' active' : ''; ?>" href="<?php echo $dashboardBaseUrl('content', 'engagement'); ?>"><?php echo Text::_('COM_PUNGAANALYTICS_ENGAGEMENT'); ?></a>
+<?php endif; ?><a class="nav-link<?php echo $activeContentView === 'events' ? ' active' : ''; ?>" href="<?php echo $dashboardBaseUrl('content', 'events'); ?>"><?php echo Text::_('COM_PUNGAANALYTICS_CUSTOM_EVENTS'); ?></a>
+				</nav>
+				<?php if ($activeContentView === 'pages') : ?>				<div class="pa-dashboard-tab">
 					<div class="pa-grid pa-grid--content">
 				<section class="pa-panel">
 					<header class="pa-panel__header">
@@ -1417,10 +1355,10 @@ foreach ($this->data['customEventRankings'] ?? [] as $ranking)
 				</section>
 					</div>
 				</div>
-				<?php echo HTMLHelper::_('uitab.endTab'); ?>
+				<?php endif; ?>
 
 				<?php if ($rankingDefinitions !== []) : ?>
-					<?php echo HTMLHelper::_('uitab.addTab', 'pungaAnalyticsContentTabs', 'pa-content-engagement', Text::_('COM_PUNGAANALYTICS_ENGAGEMENT')); ?>					<div class="pa-dashboard-tab">
+					<?php if ($activeContentView === 'engagement') : ?>					<div class="pa-dashboard-tab">
 						<div class="pa-grid pa-grid--content">
 							<?php foreach ($rankingDefinitions as $definition) :
 								$tableKey = (string) $definition['table_key'];
@@ -1478,18 +1416,18 @@ foreach ($this->data['customEventRankings'] ?? [] as $ranking)
 							<?php endforeach; ?>
 						</div>
 					</div>
-					<?php echo HTMLHelper::_('uitab.endTab'); ?>
+					<?php endif; ?>
 				<?php endif; ?>
 
-				<?php echo HTMLHelper::_('uitab.addTab', 'pungaAnalyticsContentTabs', 'pa-content-events', Text::_('COM_PUNGAANALYTICS_CUSTOM_EVENTS')); ?>
+				<?php if ($activeContentView === 'events') : ?>
 				<div class="pa-dashboard-tab"><section class="pa-panel pa-panel--wide">
 				<header class="pa-panel__header"><h3><?php echo Text::_('COM_PUNGAANALYTICS_CUSTOM_EVENTS'); ?></h3><a class="pa-view-all" href="<?php echo $reportUrl('events'); ?>"><?php echo Text::_('COM_PUNGAANALYTICS_VIEW_ALL'); ?></a></header>
 				<div class="pa-panel__body pa-panel__body--flush"><?php $customEventRows = $sortDashboardRows($this->data['eventTypes'], 'events'); ?>
 				<?php if ($customEventRows === []) : ?><div class="pa-empty"><?php echo Text::_('COM_PUNGAANALYTICS_NO_CUSTOM_EVENTS'); ?></div><?php else : ?>
 				<table class="table pa-table mb-0" id="pa-table-events"><thead><tr><?php echo $sortableHeading('events', 'label', Text::_('COM_PUNGAANALYTICS_TABLE_EVENT'), 'asc'); ?><?php echo $sortableHeading('events', 'count', Text::_('COM_PUNGAANALYTICS_CSV_COUNT'), 'desc', 'text-end'); ?></tr></thead><tbody>
 				<?php foreach ($customEventRows as $row) : ?><tr><td class="text-break"><?php echo $escape($row->label); ?> <a class="pa-history-link" href="<?php echo $historyUrl('event', (string) $row->label); ?>" title="<?php echo $escape(Text::_('COM_PUNGAANALYTICS_VIEW_HISTORY')); ?>"><span class="icon-chart" aria-hidden="true"></span><span class="visually-hidden"><?php echo Text::_('COM_PUNGAANALYTICS_VIEW_HISTORY'); ?></span></a></td><td class="text-end pa-count"><?php echo $number($row->count); ?></td></tr><?php endforeach; ?>
-				</tbody></table><?php endif; ?></div></section></div><?php echo HTMLHelper::_('uitab.endTab'); ?>
-					<?php echo HTMLHelper::_('uitab.endTabSet'); ?>
+				</tbody></table><?php endif; ?></div></section></div><?php endif; ?>
+					
 				</div><?php endif; ?>
 
 				<?php if ($activeDashboardView === 'audience') : ?>
@@ -1507,10 +1445,13 @@ foreach ($this->data['customEventRankings'] ?? [] as $ranking)
 					[Text::_('COM_PUNGAANALYTICS_DEVICES'), $this->data['devices'], 'pie', 'devices'],
 					[Text::_('COM_PUNGAANALYTICS_BROWSERS'), $this->data['browsers'], 'pie', 'browsers'],
 				];
-				echo HTMLHelper::_('uitab.startTabSet', 'pungaAnalyticsAudienceTabs', [
-					'active' => 'pa-audience-' . $activeAudienceView,
-					'breakpoint' => 768,
-				]);
+				?><nav class="nav nav-tabs mb-3">
+					<a class="nav-link<?php echo $activeAudienceView === 'countries' ? ' active' : ''; ?>" href="<?php echo $dashboardBaseUrl('audience', 'countries'); ?>"><?php echo Text::_('COM_PUNGAANALYTICS_COUNTRIES'); ?></a>
+					<a class="nav-link<?php echo $activeAudienceView === 'languages' ? ' active' : ''; ?>" href="<?php echo $dashboardBaseUrl('audience', 'languages'); ?>"><?php echo Text::_('COM_PUNGAANALYTICS_LANGUAGES'); ?></a>
+					<a class="nav-link<?php echo $activeAudienceView === 'devices' ? ' active' : ''; ?>" href="<?php echo $dashboardBaseUrl('audience', 'devices'); ?>"><?php echo Text::_('COM_PUNGAANALYTICS_DEVICES'); ?></a>
+					<a class="nav-link<?php echo $activeAudienceView === 'browsers' ? ' active' : ''; ?>" href="<?php echo $dashboardBaseUrl('audience', 'browsers'); ?>"><?php echo Text::_('COM_PUNGAANALYTICS_BROWSERS'); ?></a>
+					<a class="nav-link<?php echo $activeAudienceView === 'networks' ? ' active' : ''; ?>" href="<?php echo $dashboardBaseUrl('audience', 'networks'); ?>"><?php echo Text::_('COM_PUNGAANALYTICS_NETWORKS'); ?></a>
+				</nav><?php 
 				foreach ($dimensionTables as [$title, $rows, $mode, $report]) :
 					$rows = $sortDashboardRows($rows, $report);
 					$columnTitle = Text::_(match ($report)
@@ -1527,7 +1468,7 @@ foreach ($this->data['customEventRankings'] ?? [] as $ranking)
 					$isPie = \in_array($mode, ['pie', 'country-pie'], true);
 					$audienceTitle = $title;
 				?>
-					<?php echo HTMLHelper::_('uitab.addTab', 'pungaAnalyticsAudienceTabs', 'pa-audience-' . $report, $audienceTitle); ?>
+					<?php if ($activeAudienceView === $report) : ?>
 					<div class="pa-audience-tab">
 					<section class="pa-panel pa-panel--compact">
 						<header class="pa-panel__header">
@@ -1624,11 +1565,11 @@ foreach ($this->data['customEventRankings'] ?? [] as $ranking)
 					</div>
 					</section>
 					</div>
-					<?php echo HTMLHelper::_('uitab.endTab'); ?>
+					<?php endif; ?>
 				<?php endforeach; ?>
 				<?php
-				$networkRows = $sortDashboardRows($this->data['networks'] ?? [], 'networks');
-				echo HTMLHelper::_('uitab.addTab', 'pungaAnalyticsAudienceTabs', 'pa-audience-networks', Text::_('COM_PUNGAANALYTICS_NETWORKS'));
+				$networkRows = $this->data['networks'] ?? [];
+				if ($activeAudienceView === 'networks') :
 				?>
 				<div class="pa-audience-tab">
 					<section class="pa-panel pa-panel--compact">
@@ -1637,7 +1578,7 @@ foreach ($this->data['customEventRankings'] ?? [] as $ranking)
 							<a class="pa-view-all" href="<?php echo $reportUrl('networks'); ?>"><?php echo Text::_('COM_PUNGAANALYTICS_VIEW_ALL'); ?></a>
 						</header>
 						<div class="pa-panel__body pa-panel__body--flush">
-							<p class="pa-panel-note"><?php echo Text::_('COM_PUNGAANALYTICS_NETWORKS_NOTE'); ?></p>
+							<p class="pa-panel-note"><?php echo Text::_('COM_PUNGAANALYTICS_NETWORKS_NOTE') . ' ' . Text::_('COM_PUNGAANALYTICS_NET_COVERAGE_NOTE'); ?></p>
 							<?php if ($this->asnStatus === []) : ?>
 								<div class="alert alert-warning mb-3"><?php echo Text::_('COM_PUNGAANALYTICS_ASN_DATABASE_MISSING'); ?></div>
 							<?php elseif (!(bool) ($this->asnStatus['files_ready'] ?? false)) : ?>
@@ -1657,6 +1598,11 @@ foreach ($this->data['customEventRankings'] ?? [] as $ranking)
 											<?php echo $sortableHeading('networks', 'automated_visits', Text::_('COM_PUNGAANALYTICS_TABLE_AUTOMATED_VISITORS'), 'desc', 'text-end'); ?>
 											<?php echo $sortableHeading('networks', 'automated_pageviews', Text::_('COM_PUNGAANALYTICS_TABLE_AUTOMATED'), 'desc', 'text-end'); ?>
 											<?php echo $sortableHeading('networks', 'bot_pageviews', Text::_('COM_PUNGAANALYTICS_TABLE_BOT_VIEWS'), 'desc', 'text-end'); ?>
+											<?php echo $sortableHeading('networks', 'human_404', Text::_('COM_PUNGAANALYTICS_NET_HUMAN_404'), 'desc', 'text-end'); ?>
+											<?php echo $sortableHeading('networks', 'automated_404', Text::_('COM_PUNGAANALYTICS_NET_AUTOMATED_404'), 'desc', 'text-end'); ?>
+											<?php echo $sortableHeading('networks', 'bot_404', Text::_('COM_PUNGAANALYTICS_NET_BOT_404'), 'desc', 'text-end'); ?>
+											<?php echo $sortableHeading('networks', 'errors', Text::_('COM_PUNGAANALYTICS_NET_ERRORS'), 'desc', 'text-end'); ?>
+											<?php echo $sortableHeading('networks', 'rate', Text::_('COM_PUNGAANALYTICS_NET_RATE'), 'desc', 'text-end'); ?>
 										</tr>
 									</thead>
 									<tbody>
@@ -1677,6 +1623,11 @@ foreach ($this->data['customEventRankings'] ?? [] as $ranking)
 											<td class="text-end" data-sort-value="<?php echo (int) ($row->automated_visits ?? 0); ?>"><?php echo $number($row->automated_visits ?? 0); ?></td>
 											<td class="text-end" data-sort-value="<?php echo (int) ($row->automated_pageviews ?? 0); ?>"><?php echo $number($row->automated_pageviews ?? 0); ?></td>
 											<td class="text-end" data-sort-value="<?php echo (int) $row->bot_pageviews; ?>"><?php echo $number($row->bot_pageviews); ?></td>
+							<td class="text-end"><?php echo (int) $row->covered > 0 ? $number($row->human_404) : '—'; ?></td>
+							<td class="text-end"><?php echo (int) $row->covered > 0 ? $number($row->automated_404) : '—'; ?></td>
+							<td class="text-end"><?php echo (int) $row->covered > 0 ? $number($row->bot_404) : '—'; ?></td>
+							<td class="text-end"><?php echo (int) $row->covered > 0 ? $number($row->errors) : '—'; ?></td>
+							<td class="text-end"><?php echo (int) $row->covered > 0 ? number_format((float) $row->rate, 2) . '%' : '—'; ?></td>
 										</tr>
 									<?php endforeach; ?>
 									</tbody>
@@ -1689,12 +1640,15 @@ foreach ($this->data['customEventRankings'] ?? [] as $ranking)
 				</div>
 				<?php endif; ?>
 				</div>
-				<?php echo HTMLHelper::_('uitab.endTab'); ?>
+				<?php endif; ?>
 
 				<?php if ($activeDashboardView === 'quality') : ?>
 				<div class="pa-dashboard-tab"><p class="pa-panel-note"><?php echo Text::_('COM_PUNGAANALYTICS_AUTOMATION_NOTE'); ?></p>
-				<?php echo HTMLHelper::_('uitab.startTabSet', 'pungaAnalyticsQualityTabs', ['active' => 'pa-quality-' . $activeQualityView, 'breakpoint' => 768]); ?>
-				<?php echo HTMLHelper::_('uitab.addTab', 'pungaAnalyticsQualityTabs', 'pa-quality-automated', Text::_('COM_PUNGAANALYTICS_SUSPECTED_AUTOMATION')); ?><div class="pa-dashboard-tab">
+				<nav class="nav nav-tabs mb-3">
+					<a class="nav-link<?php echo $activeQualityView === 'automated' ? ' active' : ''; ?>" href="<?php echo $dashboardBaseUrl('quality', 'automated'); ?>"><?php echo Text::_('COM_PUNGAANALYTICS_SUSPECTED_AUTOMATION'); ?></a>
+					<a class="nav-link<?php echo $activeQualityView === 'bots' ? ' active' : ''; ?>" href="<?php echo $dashboardBaseUrl('quality', 'bots'); ?>"><?php echo Text::_('COM_PUNGAANALYTICS_KNOWN_BOTS'); ?></a>
+				</nav>
+				<?php if ($activeQualityView === 'automated') : ?><div class="pa-dashboard-tab">
 				<section class="pa-summary-metrics"><article class="pa-summary-metric"><span class="pa-summary-metric__label"><span class="icon-users"></span><?php echo Text::_('COM_PUNGAANALYTICS_TABLE_AUTOMATED_VISITORS'); ?></span><strong><?php echo $number($summary->automated_visits ?? 0); ?></strong></article><article class="pa-summary-metric"><span class="pa-summary-metric__label"><span class="icon-eye"></span><?php echo Text::_('COM_PUNGAANALYTICS_TABLE_AUTOMATED'); ?></span><strong><?php echo $number($summary->automated_pageviews ?? 0); ?></strong></article></section>
 				<div class="pa-grid pa-grid--content"><?php $automationPanels = [[Text::_('COM_PUNGAANALYTICS_AUTOMATION_COUNTRIES'), $automationCountryRows, 'automationcountries', 'automationcountries'], [Text::_('COM_PUNGAANALYTICS_AUTOMATION_NETWORKS'), $automationNetworkRows, 'automationnetworks', 'automationnetworks'], [Text::_('COM_PUNGAANALYTICS_AUTOMATION_PATHS'), $automationPathRows, 'automationpaths', 'automationpaths'], [Text::_('COM_PUNGAANALYTICS_AUTOMATION_SIGNALS'), $automationReasonRows, 'automationreasons', 'automationreasons']]; foreach ($automationPanels as [$title, $rows, $tableKey, $reportKey]) : ?>
 				<section class="pa-panel"><header class="pa-panel__header"><h3><?php echo $escape($title); ?></h3><a class="pa-view-all" href="<?php echo $reportUrl($reportKey); ?>"><?php echo Text::_('COM_PUNGAANALYTICS_VIEW_ALL'); ?></a></header><div class="pa-panel__body pa-panel__body--flush"><?php if ($rows === []) : ?><div class="pa-empty"><?php echo Text::_('COM_PUNGAANALYTICS_NO_DATA'); ?></div><?php else : ?><table class="table pa-table mb-0" id="pa-table-<?php echo $escape($tableKey); ?>"><thead><tr><?php if ($tableKey === 'automationnetworks') : ?><?php echo $sortableHeading($tableKey, 'asn', Text::_('COM_PUNGAANALYTICS_ASN'), 'asc'); ?><?php echo $sortableHeading($tableKey, 'organization', Text::_('COM_PUNGAANALYTICS_TABLE_NETWORK'), 'asc'); ?><?php echo $sortableHeading($tableKey, 'automated_visits', Text::_('COM_PUNGAANALYTICS_TABLE_AUTOMATED_VISITORS'), 'desc', 'text-end'); ?><?php echo $sortableHeading($tableKey, 'automated_pageviews', Text::_('COM_PUNGAANALYTICS_TABLE_AUTOMATED'), 'desc', 'text-end'); ?><?php else : ?><?php echo $sortableHeading($tableKey, 'label', Text::_('COM_PUNGAANALYTICS_CSV_LABEL'), 'asc'); ?><?php echo $sortableHeading($tableKey, 'visitors', Text::_('COM_PUNGAANALYTICS_TABLE_AUTOMATED_VISITORS'), 'desc', 'text-end'); ?><?php echo $sortableHeading($tableKey, 'pageviews', Text::_('COM_PUNGAANALYTICS_TABLE_AUTOMATED'), 'desc', 'text-end'); ?><?php endif; ?></tr></thead><tbody>
@@ -1711,10 +1665,13 @@ foreach ($this->data['customEventRankings'] ?? [] as $ranking)
 					</tbody></table><?php endif; ?>
 					</div>
 				</section>
-				<p class="small text-muted mt-3"><?php echo Text::_('COM_PUNGAANALYTICS_AUTOMATION_ARCHIVE_NOTE'); ?></p></div><?php echo HTMLHelper::_('uitab.endTab'); ?>
-				<?php echo HTMLHelper::_('uitab.addTab', 'pungaAnalyticsQualityTabs', 'pa-quality-bots', Text::_('COM_PUNGAANALYTICS_KNOWN_BOTS')); ?><div class="pa-dashboard-tab"><section class="pa-panel pa-panel--wide"><header class="pa-panel__header"><h3><?php echo Text::_('COM_PUNGAANALYTICS_BOT_NAMES'); ?></h3><a class="pa-view-all" href="<?php echo $reportUrl('bots'); ?>"><?php echo Text::_('COM_PUNGAANALYTICS_VIEW_ALL'); ?></a></header><div class="pa-panel__body pa-panel__body--flush"><?php $knownBotRows = $sortDashboardRows($this->data['bots'], 'bots'); ?><?php if ($knownBotRows === []) : ?><div class="pa-empty"><?php echo Text::_('COM_PUNGAANALYTICS_NO_DATA'); ?></div><?php else : ?><table class="table pa-table mb-0" id="pa-table-bots"><thead><tr><?php echo $sortableHeading('bots', 'label', Text::_('COM_PUNGAANALYTICS_TABLE_BOT'), 'asc'); ?><?php echo $sortableHeading('bots', 'count', Text::_('COM_PUNGAANALYTICS_CSV_COUNT'), 'desc', 'text-end'); ?></tr></thead><tbody><?php foreach ($knownBotRows as $row) : ?><tr><td><?php echo $escape($row->label); ?> <a class="pa-history-link" href="<?php echo $historyUrl('bot', (string) $row->label); ?>"><span class="icon-chart"></span></a></td><td class="text-end pa-count"><?php echo $number($row->count); ?></td></tr><?php endforeach; ?></tbody></table><?php endif; ?></div></section></div><?php echo HTMLHelper::_('uitab.endTab'); ?>
-				<?php echo HTMLHelper::_('uitab.endTabSet'); ?></div><?php endif; ?>
+				<p class="small text-muted mt-3"><?php echo Text::_('COM_PUNGAANALYTICS_AUTOMATION_ARCHIVE_NOTE'); ?></p></div><?php endif; ?>
+				<?php if ($activeQualityView === 'bots') : ?><div class="pa-dashboard-tab"><section class="pa-panel pa-panel--wide"><header class="pa-panel__header"><h3><?php echo Text::_('COM_PUNGAANALYTICS_BOT_NAMES'); ?></h3><a class="pa-view-all" href="<?php echo $reportUrl('bots'); ?>"><?php echo Text::_('COM_PUNGAANALYTICS_VIEW_ALL'); ?></a></header><div class="pa-panel__body pa-panel__body--flush"><?php $knownBotRows = $sortDashboardRows($this->data['bots'], 'bots'); ?><?php if ($knownBotRows === []) : ?><div class="pa-empty"><?php echo Text::_('COM_PUNGAANALYTICS_NO_DATA'); ?></div><?php else : ?><table class="table pa-table mb-0" id="pa-table-bots"><thead><tr><?php echo $sortableHeading('bots', 'label', Text::_('COM_PUNGAANALYTICS_TABLE_BOT'), 'asc'); ?><?php echo $sortableHeading('bots', 'count', Text::_('COM_PUNGAANALYTICS_CSV_COUNT'), 'desc', 'text-end'); ?></tr></thead><tbody><?php foreach ($knownBotRows as $row) : ?><tr><td><?php echo $escape($row->label); ?> <a class="pa-history-link" href="<?php echo $historyUrl('bot', (string) $row->label); ?>"><span class="icon-chart"></span></a></td><td class="text-end pa-count"><?php echo $number($row->count); ?></td></tr><?php endforeach; ?></tbody></table><?php endif; ?></div></section></div><?php endif; ?>
+				</div><?php endif; ?>
 
+				<?php if ($activeDashboardView === 'logins') : ?>
+					<?php require __DIR__ . '/logins.php'; ?>
+				<?php endif; ?>
 				<?php if ($activeDashboardView === 'system') : ?>
 				<div class="pa-dashboard-tab">
 					<section class="pa-panel pa-system">

@@ -40,10 +40,81 @@ final class PungaAnalytics extends CMSPlugin implements SubscriberInterface
 	public static function getSubscribedEvents(): array
 	{
 		return [
+			'onUserLoginFailure' => 'onLoginFailure',
+			'onUserAuthorisationFailure' => 'onLoginDenied',
+			'onUserAfterLogin' => 'onLoginSuccess',
 			'onBeforeRespond' => 'onBeforeRespond',
 			'onPungaAnalyticsRecord' => 'onPungaAnalyticsRecord',
 			'onSimpleStatsRecord' => 'onSimpleStatsRecord',
 		];
+	}
+
+	/** @return void Records a failed Joomla login. */
+	public function onLoginFailure(): void
+	{
+		$this->recordLogin('failed');
+	}
+
+	/** @return void Records an explicit Joomla authorisation denial. */
+	public function onLoginDenied(): void
+	{
+		$this->recordLogin('denied');
+	}
+
+	/** @return void Records a successful administrator login. */
+	public function onLoginSuccess(): void
+	{
+		$this->recordLogin('success');
+	}
+
+	/**
+	 * Stores the outcome and its daily counter in the same transaction.
+	 * @param string $outcome Outcome supplied by the event handler.
+	 */
+	private function recordLogin(string $outcome): void
+	{
+		try
+		{
+			$app = $this->getApplication();
+			$admin = $app->isClient('administrator');
+			$params = ComponentHelper::getParams('com_pungaanalytics');
+			if ((!$admin && (!$app->isClient('site') || $outcome === 'success'))
+				|| !(bool) $params->get('enabled', 1) || !(bool) $params->get('log_logins', 1))
+			{
+				return;
+			}
+
+			$now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+			$ip = $this->getClientIp((string) $params->get('trusted_ip_header', ''));
+			$row = (object) [
+				'visited_at' => $now->format('Y-m-d H:i:s'),
+				'visit_date' => $now->setTimezone(new \DateTimeZone((string) $app->get('offset', 'UTC')))->format('Y-m-d'),
+				'client' => $admin ? 'administrator' : 'site',
+				'outcome' => $outcome,
+				'country_code' => $this->getCountryCode($ip, (string) $params->get('country_detection', 'local_dbip'),
+					(string) $params->get('trusted_country_header', 'HTTP_CF_IPCOUNTRY')),
+				'asn_number' => $this->getAsnNumber($ip, (string) $params->get('asn_detection', 'local_dbip')),
+			];
+			$db = $this->getDatabase();
+			$db->transactionStart();
+			try
+			{
+				$db->insertObject('#__pungaanalytics_logins', $row);
+				$db->setQuery('INSERT INTO `#__pungaanalytics_daily_logins` (visit_date, client, outcome, attempts) VALUES ('
+					. $db->quote($row->visit_date) . ', ' . $db->quote($row->client) . ', ' . $db->quote($outcome)
+					. ', 1) ON DUPLICATE KEY UPDATE attempts = attempts + 1')->execute();
+				$db->transactionCommit();
+			}
+			catch (\Throwable $exception)
+			{
+				$db->transactionRollback();
+				throw $exception;
+			}
+		}
+		catch (\Throwable $exception)
+		{
+			$this->logFailure($exception);
+		}
 	}
 
 	/**

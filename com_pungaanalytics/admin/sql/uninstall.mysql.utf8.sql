@@ -11,3 +11,6 @@ DROP TABLE IF EXISTS `#__pungaanalytics_daily_time`;
 DROP TABLE IF EXISTS `#__pungaanalytics_daily_dimensions`;
 DROP TABLE IF EXISTS `#__pungaanalytics_daily`;
 DROP TABLE IF EXISTS `#__pungaanalytics_events`;
+
+DROP TABLE IF EXISTS `#__pungaanalytics_logins`;
+DROP TABLE IF EXISTS `#__pungaanalytics_daily_logins`;

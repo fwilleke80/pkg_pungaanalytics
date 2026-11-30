@@ -14,6 +14,7 @@ Punga Analytics is a small, self-hosted statistics package for Joomla 6. It prov
   - [Configuring generic event definitions](#configuring-generic-event-definitions)
 - [Cookieless sessions](#cookieless-sessions)
 - [Logged-in users](#logged-in-users)
+- [Login Activity](#login-activity)
 - [Country detection](#country-detection)
 - [Network / ASN detection](#network--asn-detection)
 - [Traffic-quality classification](#traffic-quality-classification)
@@ -354,6 +355,13 @@ Authenticated users on the public website are counted by default. Administrator 
 
 The event table stores only whether the visitor was authenticated. It does not store their Joomla user ID. Specific accounts can be excluded under **Components → Punga Analytics → Options → Collection → Excluded Joomla user IDs**. This is useful for excluding the site owner while retaining statistics from ordinary registered visitors.
 
+## Login Activity
+
+Open **Components → Punga Analytics → Login Activity** for recent attempts (50 per page) and daily totals. The report uses the selected date range and the Joomla site timezone. Collection starts with the update. Joomla login failure and authorisation failure events are recorded for the site and administrator applications. A successful administrator login records Joomla’s after-login event. This event describes the Joomla login stage and does not attest that a separate MFA challenge was completed. Loading the login form creates no entry.
+
+Each detail row contains a timestamp, application, outcome, country code and ASN. Country and ASN use the existing local lookup settings. Usernames, raw IP addresses, passwords, cookies and request payloads are excluded. The Login Activity switch defaults to on and follows the master collection switch. The default login detail retention is 30 days (minimum 2). Automatic or manual cleanup removes expired detail. Daily totals survive cleanup. Reset statistics clears both tables.
+
+
 ## Country detection
 
 Country and ASN/network lookup settings share the **Components → Punga Analytics → Options → Location & Network** tab.
@@ -436,6 +444,9 @@ DB-IP ASN Lite is updated monthly and distributed under Creative Commons
 Attribution 4.0. The required attribution is displayed in the Networks / ASNs
 report.
 
+Networks includes sortable 404 counts for each traffic class, total 404s, and the percentage of measured pageviews returning 404. Retained events immediately contribute their HTTP status. New archive rows preserve counts and measured pageviews. Earlier network summaries contain no status breakdown. The CSV's **Views with status coverage** column gives the exact denominator. A dash indicates no measured views.
+
+
 ## Traffic-quality classification
 
 Punga Analytics 0.11.0 separates traffic into **Human**, **Suspected
@@ -480,10 +491,12 @@ automation retrospectively and therefore retain their historical classification.
 
 ## Dashboard
 
+Overview displays live summary counters. Select **Show highlights** to calculate the ranking cards for the current date range.
+
 Administrator maintenance actions and child-tab/range state are wired independently of the former top-level tab widget as of 0.11.4.
 
 
-The administrator component uses Joomla sidebar entries for **Overview**, **Traffic**, **Content & Engagement**, **Audience**, **Traffic Quality**, and **System**. Related secondary reports remain grouped as child tabs within those pages. The selected reporting range is remembered when moving between these sidebar pages.
+The administrator component uses Joomla sidebar entries for **Overview**, **Traffic**, **Content & Engagement**, **Audience**, **Traffic Quality**, **Login Activity**, and **System**. Related secondary reports remain grouped as child tabs within those pages. The selected reporting range is remembered when moving between these sidebar pages.
 
 The administrator dashboard includes:
 
@@ -517,7 +530,7 @@ The administrator dashboard includes:
 
 The main administrator navigation is organised by question rather than storage
 dimension. **Overview**, **Traffic**, **Content & Engagement**, **Audience**,
-**Traffic Quality**, and **System** are Joomla sidebar entries rather than one
+**Traffic Quality**, **Login Activity**, and **System** are Joomla sidebar entries rather than one
 large page of top-level tabs. Traffic contains Activity, Sessions, and
 Acquisition; Content & Engagement contains Pages & 404s, configured engagement
 rankings, and Custom Events; Audience contains Countries, Networks / ASNs,
@@ -532,7 +545,7 @@ cURL, or No User-Agent instead of being collapsed into one `Other bot` bucket.
 The **Activity by hour** and **Activity by weekday** panels are stacked vertically so
 each chart and table gets the full dashboard width.
 
-The six major dashboard areas are exposed as Joomla administrator sidebar items.
+The seven major dashboard areas are exposed as Joomla administrator sidebar items.
 The selected reporting range and child-tab state are kept in Joomla administrator
 user state, so changing range does not add transient parameters to the canonical
 sidebar URL or collapse the component menu.

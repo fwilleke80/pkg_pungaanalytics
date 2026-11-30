@@ -21,13 +21,17 @@ final class DashboardModel extends BaseDatabaseModel
 	 * Returns all dashboard data for the requested range.
 	 *
 	 * @param int|string $range     Reporting range identifier.
+	 * @param string $section Selected dashboard page.
+	 * @param string $child Selected subview.
+	 * @param bool $showHighlights Load the optional Overview rankings.
+	 * @param array $networkSort Requested network ranking order.
 	 * @param int $tableRows Maximum audio rows on the dashboard, or zero for all.
 	 *
 	 * @return array<string, mixed>
 	 */
-	public function getDashboardData(int|string $range, int $tableRows): array
+	public function getDashboardData(int|string $range, int $tableRows, string $section = 'overview', string $child = '', array $networkSort = [], bool $showHighlights = false): array
 	{
-		return $this->getQueryService()->getDashboardData($range, $tableRows);
+		return $this->getQueryService()->getDashboardData($range, $tableRows, $section, $child, $networkSort, $showHighlights);
 	}
 
 	/**

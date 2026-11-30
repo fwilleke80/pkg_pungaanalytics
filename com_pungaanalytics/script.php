@@ -39,6 +39,8 @@ return new class implements InstallerScriptInterface
 		$db = Factory::getContainer()->get(DatabaseInterface::class);
 
 		foreach ([
+			'#__pungaanalytics_logins',
+			'#__pungaanalytics_daily_logins',
 			'#__pungaanalytics_page_status',
 			'#__pungaanalytics_daily_pages',
 			'#__pungaanalytics_daily_session_events',
@@ -291,6 +293,10 @@ CREATE TABLE IF NOT EXISTS `#__pungaanalytics_daily_networks` (
 	`automated_visits` BIGINT UNSIGNED NOT NULL DEFAULT 0,
 	`automated_pageviews` BIGINT UNSIGNED NOT NULL DEFAULT 0,
 	`bot_pageviews` BIGINT UNSIGNED NOT NULL DEFAULT 0,
+	`human_404` BIGINT UNSIGNED NOT NULL DEFAULT 0,
+	`automated_404` BIGINT UNSIGNED NOT NULL DEFAULT 0,
+	`bot_404` BIGINT UNSIGNED NOT NULL DEFAULT 0,
+	`covered` BIGINT UNSIGNED NOT NULL DEFAULT 0,
 	PRIMARY KEY (`visit_date`, `asn_number`),
 	KEY `idx_pungaanalytics_network_asn_date` (`asn_number`, `visit_date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 DEFAULT COLLATE=utf8mb4_unicode_ci
@@ -349,6 +355,30 @@ CREATE TABLE IF NOT EXISTS `#__pungaanalytics_daily_404` (
 SQL,
 		];
 
+		$queries[] = <<<'SQL'
+CREATE TABLE IF NOT EXISTS `#__pungaanalytics_logins` (
+    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `visited_at` DATETIME NOT NULL,
+    `visit_date` DATE NOT NULL,
+    `client` VARCHAR(16) NOT NULL,
+    `outcome` VARCHAR(16) NOT NULL,
+    `country_code` CHAR(2) NOT NULL,
+    `asn_number` BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    KEY `idx_login_date` (`visit_date`, `id`),
+    KEY `idx_login_time` (`visited_at`, `id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+SQL;
+		$queries[] = <<<'SQL'
+CREATE TABLE IF NOT EXISTS `#__pungaanalytics_daily_logins` (
+    `visit_date` DATE NOT NULL,
+    `client` VARCHAR(16) NOT NULL,
+    `outcome` VARCHAR(16) NOT NULL,
+    `attempts` BIGINT UNSIGNED NOT NULL,
+    PRIMARY KEY (`visit_date`, `client`, `outcome`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+SQL;
+
 		foreach ($queries as $query)
 		{
 			$db->setQuery($db->replacePrefix($query))->execute();
@@ -366,6 +396,10 @@ SQL,
 
 		$networkTable = $db->replacePrefix('#__pungaanalytics_daily_networks');
 		$networkColumns = $db->getTableColumns($networkTable, false);
+		foreach (['human_404', 'automated_404', 'bot_404', 'covered'] as $column)
+		{
+			$this->ensureColumn($db, $networkTable, $networkColumns, $column, 'BIGINT UNSIGNED NOT NULL DEFAULT 0');
+		}
 		$this->ensureColumn($db, $networkTable, $networkColumns, 'automated_visits', "BIGINT UNSIGNED NOT NULL DEFAULT 0 AFTER `human_pageviews`");
 		$this->ensureColumn($db, $networkTable, $networkColumns, 'automated_pageviews', "BIGINT UNSIGNED NOT NULL DEFAULT 0 AFTER `automated_visits`");
 

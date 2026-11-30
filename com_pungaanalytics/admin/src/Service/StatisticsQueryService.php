@@ -92,33 +92,40 @@ final class StatisticsQueryService
 	 * Returns all dashboard data for a selected range.
 	 *
 	 * @param int|string $range     Reporting range identifier.
+	 * @param string $section Selected dashboard page.
+	 * @param string $child Selected subview.
+	 * @param bool $showHighlights Load the optional Overview rankings.
+	 * @param array $networkSort Requested network ranking order.
 	 * @param int $tableRows Maximum activity and event rows on the dashboard, or zero for all.
 	 *
 	 * @return array<string, mixed>
 	 */
-	public function getDashboardData(int|string $range, int $tableRows): array
+	public function getDashboardData(int|string $range, int $tableRows, string $section = 'overview', string $child = '', array $networkSort = [], bool $showHighlights = false): array
 	{
-		[$from, $to] = $this->setReportingRange($range);
+		[$from, $to] = $this->setReportingRange($range, $section === 'logins');
 		$granularity = $this->getTrendGranularity($from, $to);
 		$tableRows = max(0, $tableRows);
 		$rankings = [];
 
-		foreach ($this->getDefinitionsFor('show_ranking') as $definition)
+		$page = $child === '' ? $section : $section . '.' . $child;
+		$overviewHighlights = $page === 'overview' && $showHighlights;
+		if ($overviewHighlights || $page === 'content.engagement')
 		{
-			$rankings[] = [
-				'definition' => $definition,
-				'rows' => $this->getEventItems(
-					(string) $definition['event_type'],
-					$from,
-					$to,
-					$tableRows
-				),
-			];
+			foreach ($this->getDefinitionsFor('show_ranking') as $definition)
+			{
+				$rankings[] = [
+					'definition' => $definition,
+					'rows' => $this->getEventItems(
+						(string) $definition['event_type'],
+						$from,
+						$to,
+						$page === 'overview' ? 1 : $tableRows
+					),
+				];
+			}
 		}
 
-		$sessionData = $this->getSessionData($from, $to);
-
-		return [
+		$data = [
 			'from' => $from,
 			'to' => $to,
 			'displayFrom' => $this->displayFrom,
@@ -126,30 +133,135 @@ final class StatisticsQueryService
 			'range' => $this->activeRange,
 			'customEventDefinitions' => $this->customEventDefinitions,
 			'customEventRankings' => $rankings,
-			'sessions' => $sessionData,
 			'trendGranularity' => $granularity,
-			'summary' => $this->getSummary($from, $to),
-			'trend' => $this->getTrend($from, $to, $granularity),
-			'hours' => $this->getTimeRows('hour', $from, $to),
-			'weekdays' => $this->getTimeRows('weekday', $from, $to),
-			'topPages' => $this->getDimensionRows('path', $from, $to, 15, false, 'pageview'),
-			'notFound' => $this->getNotFoundRows($from, $to, 15),
-			'eventTypes' => $this->getEventTypes($from, $to, 15),
-			'countries' => $this->getCountryRows($from, $to, 20),
-			'networks' => $this->getNetworkRows($from, $to, 20),
-			'referrers' => $this->getDimensionRows('referrer_host', $from, $to, 15, false, 'pageview', true),
-			'referrerDetails' => $this->getReferrerDetailRows($from, $to, 15),
-			'trafficSources' => $this->getTrafficSourceRows($from, $to),
-			'languages' => $this->getDimensionRows('language_code', $from, $to, 12, false, 'pageview', true),
-			'devices' => $this->getDimensionRows('device_type', $from, $to, 12, false, 'pageview', true),
-			'browsers' => $this->getDimensionRows('browser_family', $from, $to, 12, false, 'pageview', true),
-			'bots' => $this->getDimensionRows('bot_name', $from, $to, 12, true, 'pageview', true),
-			'automationCountries' => $this->getAutomationDimensionRows('country', $from, $to, 12),
-			'automationNetworks' => $this->getAutomatedNetworkRows($from, $to, 12),
-			'automationPaths' => $this->getAutomationDimensionRows('path', $from, $to, 12),
-			'automationReasons' => $this->getAutomationDimensionRows('reason', $from, $to, 12),
-			'humanOutliers' => $this->getHumanOutlierRows($from, $to, 15),
 		];
+		$data['summary'] = ($page === 'overview' || $page === 'quality.automated' || $page === 'system')
+			? $this->getSummary($from, $to, $page === 'overview')
+			: (object) [];
+		$data['topPages'] = ($overviewHighlights || $page === 'content.pages')
+			? $this->getDimensionRows('path', $from, $to, $page === 'overview' ? 1 : 15, false, 'pageview')
+			: [];
+		$data['trafficSources'] = ($overviewHighlights || $page === 'traffic.acquisition')
+			? $this->getTrafficSourceRows($from, $to)
+			: [];
+		$data['countries'] = ($overviewHighlights || $page === 'audience.countries')
+			? $this->getCountryRows($from, $to, 20)
+			: [];
+		$data['trend'] = ($page === 'traffic.activity')
+			? $this->getTrend($from, $to, $granularity)
+			: [];
+		$data['hours'] = ($page === 'traffic.activity')
+			? $this->getTimeRows('hour', $from, $to)
+			: [];
+		$data['weekdays'] = ($page === 'traffic.activity')
+			? $this->getTimeRows('weekday', $from, $to)
+			: [];
+		$data['sessions'] = ($page === 'traffic.sessions')
+			? $this->getSessionData($from, $to)
+			: [];
+		$data['referrers'] = ($page === 'traffic.acquisition')
+			? $this->getDimensionRows('referrer_host', $from, $to, 15, false, 'pageview', true)
+			: [];
+		$data['referrerDetails'] = ($page === 'traffic.acquisition')
+			? $this->getReferrerDetailRows($from, $to, 15)
+			: [];
+		$data['notFound'] = ($page === 'content.pages')
+			? $this->getRanking('notfound', $from, $to, ['limit' => 15])['rows']
+			: [];
+		$data['eventTypes'] = ($page === 'content.events')
+			? $this->getEventTypes($from, $to, 15)
+			: [];
+		$data['bots'] = ($page === 'quality.bots')
+			? $this->getDimensionRows('bot_name', $from, $to, 12, true, 'pageview', true)
+			: [];
+		$data['automationCountries'] = ($page === 'quality.automated')
+			? $this->getAutomationDimensionRows('country', $from, $to, 12)
+			: [];
+		$data['automationNetworks'] = ($page === 'quality.automated')
+			? $this->getRanking('automationnetworks', $from, $to, ['limit' => 12])['rows']
+			: [];
+		$data['automationPaths'] = ($page === 'quality.automated')
+			? $this->getRanking('automationpaths', $from, $to, ['limit' => 12])['rows']
+			: [];
+		$data['automationReasons'] = ($page === 'quality.automated')
+			? $this->getAutomationDimensionRows('reason', $from, $to, 12)
+			: [];
+		$data['humanOutliers'] = ($page === 'quality.automated')
+			? $this->getHumanOutlierRanking($from, $to, ['limit' => 15])['rows']
+			: [];
+		$data['languages'] = ($page === 'audience.languages')
+			? $this->getDimensionRows('language_code', $from, $to, 12, false, 'pageview', true)
+			: [];
+		$data['devices'] = ($page === 'audience.devices')
+			? $this->getDimensionRows('device_type', $from, $to, 12, false, 'pageview', true)
+			: [];
+		$data['browsers'] = ($page === 'audience.browsers')
+			? $this->getDimensionRows('browser_family', $from, $to, 12, false, 'pageview', true)
+			: [];
+		$data['networks'] = ($page === 'audience.networks')
+			? $this->getRanking('networks', $from, $to, $networkSort + ['limit' => 20])['rows']
+			: [];
+		if ($section === 'logins')
+		{
+			$data += $this->getLoginActivity($from, $to);
+		}
+
+		return $data;
+	}
+
+	/**
+	 * Reads one page of login details and daily totals for the selected range.
+	 * @param string $from First local date.
+	 * @param string $to Last local date.
+	 * @return array<string,mixed>
+	 */
+	private function getLoginActivity(string $from, string $to): array
+	{
+		$db = $this->database;
+		$offset = max(0, \Joomla\CMS\Factory::getApplication()->input->getInt('loginstart', 0));
+		$query = $db->getQuery(true)->select('*')->from($db->quoteName('#__pungaanalytics_logins'))
+			->order('id DESC');
+		$this->applyDateRange($query, $from, $to);
+		$db->setQuery($query->setLimit(51, $offset));
+		$rows = $db->loadObjectList();
+		$more = count($rows) > 50;
+		$rows = array_slice($rows, 0, 50);
+		$names = new AsnDatabaseService();
+		foreach ($rows as $row)
+		{
+			$row->organization = $names->getOrganization((int) $row->asn_number);
+		}
+		$rolling = $this->activeRange === 'last24';
+		$query = $db->getQuery(true)->select('visit_date, client, outcome')
+			->select($rolling ? 'COUNT(*) AS attempts' : 'SUM(attempts) AS attempts')
+			->from($db->quoteName($rolling ? '#__pungaanalytics_logins' : '#__pungaanalytics_daily_logins'))
+			->group('visit_date, client, outcome')->order('visit_date DESC, client, outcome');
+		$this->applyDateRange($query, $from, $to, $rolling);
+		$db->setQuery($query);
+
+		return ['loginRows' => $rows, 'loginDays' => $db->loadObjectList(), 'loginStart' => $offset, 'loginMore' => $more];
+	}
+
+	/**
+	 * @param string $report Ranking name.
+	 * @param string $from First local day.
+	 * @param string $to Last local day.
+	 * @param array $page Sort and page options.
+	 * @return array<string,mixed>
+	 */
+	private function getRanking(string $report, string $from, string $to, array $page): array
+	{
+		$db = $this->database;
+		$range = $db->quote($from) . ' AND ' . $db->quote($to);
+		$raw = 'e.visit_date BETWEEN ' . $range;
+		$archive = 'a.visit_date BETWEEN ' . $range;
+		if ($this->activeRange === 'last24')
+		{
+			$raw = 'e.visited_at BETWEEN ' . $db->quote($this->rawFromUtc) . ' AND ' . $db->quote($this->rawToUtc);
+			$archive = '1 = 0';
+		}
+
+		return (new RankedReportService($db))->read($report, $raw, $archive, $page);
 	}
 
 	/**
@@ -187,12 +299,13 @@ final class StatisticsQueryService
 	}
 
 	/**
-	 * Returns a complete named report without pagination.
+	 * Returns a named report, optionally paginating database-backed rankings.
 	 *
 	 * @param string $report    Report identifier.
 	 * @param int|string $range     Reporting range identifier.
 	 * @param string $eventType Custom event identifier for the generic event report.
 	 * @param array<string, string> $history History dimension arguments.
+	 * @param array<string,mixed> $page Optional sorting and pagination.
 	 *
 	 * @return array{
 	 *   report:string,
@@ -208,7 +321,8 @@ final class StatisticsQueryService
 		string $report,
 		int|string $range,
 		string $eventType = '',
-		array $history = []
+		array $history = [],
+		array $page = []
 	): array
 	{
 		$report = strtolower(trim($report));
@@ -227,18 +341,20 @@ final class StatisticsQueryService
 		}
 
 		[$from, $to] = $this->setReportingRange($range);
-		$rows = match ($report)
+		$ranking = RankedReportService::supports($report) ? $this->getRanking($report, $from, $to, $page) : [];
+		if ($report === 'humanoutliers')
+		{
+			$ranking = $this->getHumanOutlierRanking($from, $to, $page);
+		}
+		$rows = $ranking['rows'] ?? match ($report)
 		{
 			'activity' => $this->getTrend($from, $to, $this->getTrendGranularity($from, $to)),
 			'sessions' => $this->getSessionDailyRows($from, $to),
 			'sessionevents' => $this->getSessionEventRows($from, $to),
 			'hours' => $this->getTimeRows('hour', $from, $to),
 			'weekdays' => $this->getTimeRows('weekday', $from, $to),
-			'pages' => $this->getDimensionRows('path', $from, $to, 0, false, 'pageview'),
-			'notfound' => $this->getNotFoundRows($from, $to, 0),
 			'event' => $this->getEventItems($eventType, $from, $to, 0),
 			'countries' => $this->getCountryRows($from, $to, 0),
-			'networks' => $this->getNetworkRows($from, $to, 0),
 			'referrers' => $this->getDimensionRows('referrer_host', $from, $to, 0, false, 'pageview', true),
 			'referrerdetails' => $this->getReferrerDetailRows($from, $to, 0),
 			'sources' => $this->getTrafficSourceRows($from, $to),
@@ -248,10 +364,7 @@ final class StatisticsQueryService
 			'bots' => $this->getDimensionRows('bot_name', $from, $to, 0, true, 'pageview', true),
 			'events' => $this->getEventTypes($from, $to, 0),
 			'automationcountries' => $this->getAutomationDimensionRows('country', $from, $to, 0),
-			'automationnetworks' => $this->getAutomatedNetworkRows($from, $to, 0),
-			'automationpaths' => $this->getAutomationDimensionRows('path', $from, $to, 0),
 			'automationreasons' => $this->getAutomationDimensionRows('reason', $from, $to, 0),
-			'humanoutliers' => $this->getHumanOutlierRows($from, $to, 0),
 			'history' => $this->getHistoryRows($historyDefinition, $from, $to),
 		};
 
@@ -275,7 +388,7 @@ final class StatisticsQueryService
 			'history' => $historyDefinition,
 			'trendGranularity' => $this->getTrendGranularity($from, $to),
 			'customEventDefinitions' => $this->customEventDefinitions,
-		];
+		] + $ranking;
 	}
 
 	/**
@@ -307,7 +420,7 @@ final class StatisticsQueryService
 	 *
 	 * @return array{0:string, 1:string}
 	 */
-	private function setReportingRange(int|string $range): array
+	private function setReportingRange(int|string $range, bool $loginReport = false): array
 	{
 		$range = strtolower(trim((string) $range));
 		$allowed = ['today', 'yesterday', 'last24', '7', '30', '90', '365', 'all', '0'];
@@ -321,7 +434,7 @@ final class StatisticsQueryService
 
 		if ($this->activeRange === 'all')
 		{
-			$earliest = $this->getEarliestDate();
+			$earliest = $this->getEarliestDate($loginReport);
 
 			if ($earliest !== '')
 			{
@@ -367,7 +480,7 @@ final class StatisticsQueryService
 	 *
 	 * @return object
 	 */
-	private function getSummary(string $from, string $to): object
+	private function getSummary(string $from, string $to, bool $overviewOnly = false): object
 	{
 		$db = $this->database;
 		$dailyVisitor = 'CONCAT(' . $db->quoteName('visit_date') . ', ' . $db->quote(':') . ', ' . $db->quoteName('visitor_hash') . ')';
@@ -378,13 +491,19 @@ final class StatisticsQueryService
 				'COUNT(DISTINCT CASE WHEN ' . $human . ' AND ' . $pageView . ' THEN ' . $dailyVisitor . ' END) AS ' . $db->quoteName('human_visits'),
 				'SUM(CASE WHEN ' . $human . ' AND ' . $pageView . ' THEN 1 ELSE 0 END) AS ' . $db->quoteName('human_pageviews'),
 				'SUM(CASE WHEN ' . $human . ' AND ' . $pageView . ' AND ' . $db->quoteName('is_authenticated') . ' = 1 THEN 1 ELSE 0 END) AS ' . $db->quoteName('authenticated_pageviews'),
-				'COUNT(DISTINCT CASE WHEN ' . $human . ' AND ' . $pageView . ' AND ' . $db->quoteName('country_code') . ' = ' . $db->quote('DE') . ' THEN ' . $dailyVisitor . ' END) AS ' . $db->quoteName('german_visits'),
-				'COUNT(DISTINCT CASE WHEN ' . $db->quoteName('is_bot') . ' = 0 AND ' . $db->quoteName('is_automated') . ' = 1 AND ' . $pageView . ' THEN ' . $dailyVisitor . ' END) AS ' . $db->quoteName('automated_visits'),
 				'SUM(CASE WHEN ' . $db->quoteName('is_bot') . ' = 0 AND ' . $db->quoteName('is_automated') . ' = 1 AND ' . $pageView . ' THEN 1 ELSE 0 END) AS ' . $db->quoteName('automated_pageviews'),
 				'SUM(CASE WHEN ' . $db->quoteName('is_bot') . ' = 1 AND ' . $pageView . ' THEN 1 ELSE 0 END) AS ' . $db->quoteName('bot_pageviews'),
-				'SUM(CASE WHEN ' . $human . ' AND ' . $db->quoteName('event_type') . ' <> ' . $db->quote('pageview') . ' THEN 1 ELSE 0 END) AS ' . $db->quoteName('custom_events'),
 			])
 			->from($db->quoteName('#__pungaanalytics_events'));
+
+		if (!$overviewOnly)
+		{
+			$query->select([
+				'COUNT(DISTINCT CASE WHEN ' . $human . ' AND ' . $pageView . ' AND ' . $db->quoteName('country_code') . ' = ' . $db->quote('DE') . ' THEN ' . $dailyVisitor . ' END) AS ' . $db->quoteName('german_visits'),
+				'COUNT(DISTINCT CASE WHEN ' . $db->quoteName('is_bot') . ' = 0 AND ' . $db->quoteName('is_automated') . ' = 1 AND ' . $pageView . ' THEN ' . $dailyVisitor . ' END) AS ' . $db->quoteName('automated_visits'),
+				'SUM(CASE WHEN ' . $human . ' AND ' . $db->quoteName('event_type') . ' <> ' . $db->quote('pageview') . ' THEN 1 ELSE 0 END) AS ' . $db->quoteName('custom_events'),
+			]);
+		}
 
 		$this->applyDateRange($query, $from, $to);
 		$db->setQuery($query);
@@ -421,7 +540,8 @@ final class StatisticsQueryService
 			$result->{$field} = (int) ($raw->{$field} ?? 0) + (int) ($aggregate->{$field} ?? 0);
 		}
 
-		$result->events = $this->getEventTotals($from, $to);
+		$definitions = $overviewOnly ? $this->getDefinitionsFor('show_summary') : $this->customEventDefinitions;
+		$result->events = $this->getEventTotals($from, $to, array_column($definitions, 'event_type'));
 
 		return $result;
 	}
@@ -688,9 +808,8 @@ final class StatisticsQueryService
 	 *
 	 * @return array<string, int>
 	 */
-	private function getEventTotals(string $from, string $to): array
+	private function getEventTotals(string $from, string $to, array $eventTypes): array
 	{
-		$eventTypes = array_column($this->customEventDefinitions, 'event_type');
 		$totals = array_fill_keys($eventTypes, 0);
 
 		foreach ($this->getEventDailyRows($eventTypes, $from, $to) as $row)
@@ -898,11 +1017,11 @@ final class StatisticsQueryService
 	 *
 	 * @param string $from  Inclusive date.
 	 * @param string $to    Inclusive date.
-	 * @param int    $limit Maximum rows, or zero for all.
+	 * @param array $page Optional sort, offset and limit.
 	 *
-	 * @return array<int, object>
+	 * @return array<string,mixed>
 	 */
-	private function getHumanOutlierRows(string $from, string $to, int $limit): array
+	private function getHumanOutlierRanking(string $from, string $to, array $page): array
 	{
 		$db = $this->database;
 		$engagementTypes = [];
@@ -946,26 +1065,47 @@ final class StatisticsQueryService
 			->having('SUM(CASE WHEN ' . $db->quoteName('event_type') . ' = ' . $db->quote('pageview') . ' THEN 1 ELSE 0 END) >= 5');
 
 		$this->applyDateRange($query, $from, $to);
-		$db->setQuery($query);
+		$fields = [
+			'date' => 'visit_date', 'pageviews' => 'pageviews', 'paths' => 'unique_paths',
+			'engagement' => 'engagement_events', 'asn' => 'asn_number', 'score' => 'automation_score',
+			'duration' => 'duration_seconds',
+		];
+		$sort = $page['sort'] ?? '';
+		$direction = $page['direction'] ?? '';
+		if (!isset($fields[$sort]))
+		{
+			$sort = 'pageviews';
+			$direction = 'desc';
+		}
+		$direction = $direction === 'asc' ? 'asc' : 'desc';
+		$offset = max(0, (int) ($page['start'] ?? 0));
+		$limit = max(0, (int) ($page['limit'] ?? 0));
+		$query->select('TIMESTAMPDIFF(SECOND, MIN(visited_at), MAX(visited_at)) AS duration_seconds')
+			->order($db->quoteName($fields[$sort]) . ' ' . strtoupper($direction))
+			->order('pageviews DESC, automation_score DESC, visit_date DESC, visitor_hash ASC');
+		if ($limit > 0)
+		{
+			$query->select('COUNT(*) OVER () AS ranking_total');
+		}
+		$db->setQuery($query->setLimit($limit, $offset));
 		$rows = $db->loadObjectList();
 		$asnService = new AsnDatabaseService();
 
 		foreach ($rows as $row)
 		{
-			$first = strtotime((string) ($row->first_seen ?? ''));
-			$last = strtotime((string) ($row->last_seen ?? ''));
-			$row->duration_seconds = $first !== false && $last !== false ? max(0, $last - $first) : 0;
 			$row->organization = (int) ($row->asn_number ?? 0) > 0
 				? $asnService->getOrganization((int) $row->asn_number)
 				: '';
 		}
 
-		usort($rows, static fn(object $left, object $right): int =>
-			((int) $right->pageviews <=> (int) $left->pageviews)
-			?: ((int) $right->automation_score <=> (int) $left->automation_score)
-			?: ((string) $right->visit_date <=> (string) $left->visit_date));
+		$total = (int) ($rows[0]->ranking_total ?? count($rows));
+		if ($rows === [] && $offset > 0)
+		{
+			$db->setQuery($query->setLimit(1, 0));
+			$total = (int) ($db->loadObject()->ranking_total ?? 0);
+		}
 
-		return $limit > 0 ? array_slice($rows, 0, $limit) : $rows;
+		return compact('rows', 'total', 'sort', 'direction');
 	}
 
 	/**
@@ -1008,152 +1148,7 @@ final class StatisticsQueryService
 		);
 	}
 
-	/**
-	 * Returns missing public paths with human/bot totals and timing details.
-	 *
-	 * @param string $from  Inclusive date.
-	 * @param string $to    Inclusive date.
-	 * @param int    $limit Maximum rows, or zero for all.
-	 *
-	 * @return array<int, object>
-	 */
-	private function getNotFoundRows(string $from, string $to, int $limit): array
-	{
-		$db = $this->database;
-		$query = $db->getQuery(true)
-			->select([
-				$db->quoteName('path'),
-				$db->quoteName('referrer_host'),
-				$db->quoteName('is_bot'),
-				$db->quoteName('is_automated'),
-				'COUNT(*) AS ' . $db->quoteName('count'),
-				'MIN(' . $db->quoteName('visited_at') . ') AS ' . $db->quoteName('first_seen'),
-				'MAX(' . $db->quoteName('visited_at') . ') AS ' . $db->quoteName('last_seen'),
-			])
-			->from($db->quoteName('#__pungaanalytics_events'))
-			->where($db->quoteName('event_type') . ' = ' . $db->quote('pageview'))
-			->where($db->quoteName('http_status') . ' = 404')
-			->group([
-				$db->quoteName('path'),
-				$db->quoteName('referrer_host'),
-				$db->quoteName('is_bot'),
-				$db->quoteName('is_automated'),
-			]);
 
-		$this->applyDateRange($query, $from, $to);
-		$db->setQuery($query);
-		$raw = $db->loadObjectList();
-		$archiveQuery = $db->getQuery(true)
-			->select([
-				$db->quoteName('path'),
-				$db->quoteName('referrer_host'),
-				$db->quoteName('is_bot'),
-				$db->quoteName('is_automated'),
-				'SUM(' . $db->quoteName('request_count') . ') AS ' . $db->quoteName('count'),
-				'MIN(' . $db->quoteName('first_seen') . ') AS ' . $db->quoteName('first_seen'),
-				'MAX(' . $db->quoteName('last_seen') . ') AS ' . $db->quoteName('last_seen'),
-			])
-			->from($db->quoteName('#__pungaanalytics_daily_404'))
-			->group([
-				$db->quoteName('path'),
-				$db->quoteName('referrer_host'),
-				$db->quoteName('is_bot'),
-				$db->quoteName('is_automated'),
-			]);
-
-		$this->applyDateRange($archiveQuery, $from, $to, false);
-		$db->setQuery($archiveQuery);
-
-		return $this->mergeNotFoundRows($raw, $db->loadObjectList(), $limit);
-	}
-
-	/**
-	 * Merges raw and archived 404 rows by missing path.
-	 *
-	 * @param array<int, object> $raw      Raw rows.
-	 * @param array<int, object> $archived Archived rows.
-	 * @param int                $limit    Maximum rows, or zero for all.
-	 *
-	 * @return array<int, object>
-	 */
-	private function mergeNotFoundRows(array $raw, array $archived, int $limit): array
-	{
-		$rows = [];
-		$referrers = [];
-
-		foreach (array_merge($raw, $archived) as $source)
-		{
-			$path = (string) ($source->path ?? '');
-
-			if ($path === '')
-			{
-				continue;
-			}
-
-			$key = mb_strtolower($path, 'UTF-8');
-
-			if (!isset($rows[$key]))
-			{
-				$rows[$key] = (object) [
-					'path' => $path,
-					'human' => 0,
-					'automated' => 0,
-					'bots' => 0,
-					'total' => 0,
-					'top_referrer' => '',
-					'first_seen' => '',
-					'last_seen' => '',
-				];
-				$referrers[$key] = [];
-			}
-
-			$count = (int) ($source->count ?? 0);
-			$field = (int) ($source->is_bot ?? 0) === 1
-				? 'bots'
-				: ((int) ($source->is_automated ?? 0) === 1 ? 'automated' : 'human');
-			$rows[$key]->{$field} += $count;
-			$rows[$key]->total += $count;
-			$firstSeen = (string) ($source->first_seen ?? '');
-			$lastSeen = (string) ($source->last_seen ?? '');
-
-			if ($firstSeen !== '' && ($rows[$key]->first_seen === '' || $firstSeen < $rows[$key]->first_seen))
-			{
-				$rows[$key]->first_seen = $firstSeen;
-			}
-
-			if ($lastSeen !== '' && ($rows[$key]->last_seen === '' || $lastSeen > $rows[$key]->last_seen))
-			{
-				$rows[$key]->last_seen = $lastSeen;
-			}
-
-			$referrer = (string) ($source->referrer_host ?? '');
-
-			if ($referrer !== '')
-			{
-				$referrers[$key][$referrer] = ($referrers[$key][$referrer] ?? 0) + $count;
-			}
-		}
-
-		foreach ($rows as $key => $row)
-		{
-			if ($referrers[$key] !== [])
-			{
-				arsort($referrers[$key], SORT_NUMERIC);
-				$row->top_referrer = (string) array_key_first($referrers[$key]);
-			}
-		}
-
-		$rows = array_values($rows);
-		usort(
-			$rows,
-			static fn(object $left, object $right): int =>
-				((int) $right->total <=> (int) $left->total)
-				?: ((string) $right->last_seen <=> (string) $left->last_seen)
-				?: strnatcasecmp((string) $left->path, (string) $right->path)
-		);
-
-		return $limit > 0 ? array_slice($rows, 0, $limit) : $rows;
-	}
 
 	/**
 	 * Validates and completes one row-history request.
@@ -1643,129 +1638,7 @@ final class StatisticsQueryService
 		);
 	}
 
-	/**
-	 * Returns page-view traffic grouped by Autonomous System number.
-	 *
-	 * Human visitors are counted as visitor-days, matching the Countries report.
-	 * Detected bots remain visible in a separate page-view column so network-level
-	 * infrastructure traffic can be compared without changing bot classification.
-	 *
-	 * @param string $from  Inclusive date.
-	 * @param string $to    Inclusive date.
-	 * @param int    $limit Maximum rows, or zero for all.
-	 *
-	 * @return array<int, object>
-	 */
-	private function getNetworkRows(string $from, string $to, int $limit): array
-	{
-		$db = $this->database;
-		$dailyVisitor = 'CONCAT(' . $db->quoteName('visit_date') . ', ' . $db->quote(':') . ', ' . $db->quoteName('visitor_hash') . ')';
-		$query = $db->getQuery(true)
-			->select([
-				$db->quoteName('asn_number'),
-				'COUNT(DISTINCT CASE WHEN ' . $db->quoteName('is_bot') . ' = 0 AND ' . $db->quoteName('is_automated') . ' = 0 THEN ' . $dailyVisitor . ' END) AS ' . $db->quoteName('human_visits'),
-				'SUM(CASE WHEN ' . $db->quoteName('is_bot') . ' = 0 AND ' . $db->quoteName('is_automated') . ' = 0 THEN 1 ELSE 0 END) AS ' . $db->quoteName('human_pageviews'),
-				'COUNT(DISTINCT CASE WHEN ' . $db->quoteName('is_bot') . ' = 0 AND ' . $db->quoteName('is_automated') . ' = 1 THEN ' . $dailyVisitor . ' END) AS ' . $db->quoteName('automated_visits'),
-				'SUM(CASE WHEN ' . $db->quoteName('is_bot') . ' = 0 AND ' . $db->quoteName('is_automated') . ' = 1 THEN 1 ELSE 0 END) AS ' . $db->quoteName('automated_pageviews'),
-				'SUM(CASE WHEN ' . $db->quoteName('is_bot') . ' = 1 THEN 1 ELSE 0 END) AS ' . $db->quoteName('bot_pageviews'),
-			])
-			->from($db->quoteName('#__pungaanalytics_events'))
-			->where($db->quoteName('event_type') . ' = ' . $db->quote('pageview'))
-			->where($db->quoteName('asn_number') . ' > 0')
-			->group($db->quoteName('asn_number'));
 
-		$this->applyDateRange($query, $from, $to);
-		$db->setQuery($query);
-		$rawRows = $db->loadObjectList();
-		$archiveQuery = $db->getQuery(true)
-			->select([
-				$db->quoteName('asn_number'),
-				'SUM(' . $db->quoteName('human_visits') . ') AS ' . $db->quoteName('human_visits'),
-				'SUM(' . $db->quoteName('human_pageviews') . ') AS ' . $db->quoteName('human_pageviews'),
-				'SUM(' . $db->quoteName('automated_visits') . ') AS ' . $db->quoteName('automated_visits'),
-				'SUM(' . $db->quoteName('automated_pageviews') . ') AS ' . $db->quoteName('automated_pageviews'),
-				'SUM(' . $db->quoteName('bot_pageviews') . ') AS ' . $db->quoteName('bot_pageviews'),
-			])
-			->from($db->quoteName('#__pungaanalytics_daily_networks'))
-			->group($db->quoteName('asn_number'));
-		$this->applyDateRange($archiveQuery, $from, $to, false);
-		$db->setQuery($archiveQuery);
-		$archivedRows = $db->loadObjectList();
-		$rows = [];
-		$organizations = (new AsnDatabaseService())->getOrganizations();
-
-		foreach (array_merge($rawRows, $archivedRows) as $source)
-		{
-			$asn = (int) ($source->asn_number ?? 0);
-
-			if ($asn <= 0)
-			{
-				continue;
-			}
-
-			if (!isset($rows[$asn]))
-			{
-				$rows[$asn] = (object) [
-					'asn_number' => $asn,
-					'organization' => (string) ($organizations[(string) $asn] ?? ''),
-					'human_visits' => 0,
-					'human_pageviews' => 0,
-					'automated_visits' => 0,
-					'automated_pageviews' => 0,
-					'bot_pageviews' => 0,
-					'total_pageviews' => 0,
-				];
-			}
-
-			foreach (['human_visits', 'human_pageviews', 'automated_visits', 'automated_pageviews', 'bot_pageviews'] as $field)
-			{
-				$rows[$asn]->{$field} += (int) ($source->{$field} ?? 0);
-			}
-
-			$rows[$asn]->total_pageviews = $rows[$asn]->human_pageviews
-				+ $rows[$asn]->automated_pageviews
-				+ $rows[$asn]->bot_pageviews;
-		}
-
-		$rows = array_values($rows);
-		usort(
-			$rows,
-			static fn(object $left, object $right): int =>
-				((int) $right->human_visits <=> (int) $left->human_visits)
-				?: ((int) $right->human_pageviews <=> (int) $left->human_pageviews)
-				?: ((int) $right->automated_pageviews <=> (int) $left->automated_pageviews)
-				?: ((int) $left->asn_number <=> (int) $right->asn_number)
-		);
-
-		return $limit > 0 ? array_slice($rows, 0, $limit) : $rows;
-	}
-
-	/**
-	 * Returns networks with suspected automated page views, sorted by automation volume.
-	 *
-	 * @param string $from  Inclusive date.
-	 * @param string $to    Inclusive date.
-	 * @param int    $limit Maximum rows, or zero for all.
-	 *
-	 * @return array<int, object>
-	 */
-	private function getAutomatedNetworkRows(string $from, string $to, int $limit): array
-	{
-		$rows = array_values(array_filter(
-			$this->getNetworkRows($from, $to, 0),
-			static fn(object $row): bool => (int) ($row->automated_pageviews ?? 0) > 0
-		));
-
-		usort(
-			$rows,
-			static fn(object $left, object $right): int =>
-				((int) $right->automated_visits <=> (int) $left->automated_visits)
-				?: ((int) $right->automated_pageviews <=> (int) $left->automated_pageviews)
-				?: ((int) $left->asn_number <=> (int) $right->asn_number)
-		);
-
-		return $limit > 0 ? array_slice($rows, 0, $limit) : $rows;
-	}
 
 	/**
 	 * Returns suspected automation grouped by one archived diagnostic dimension.
@@ -1859,73 +1732,6 @@ final class StatisticsQueryService
 		return $limit > 0 ? array_slice($rows, 0, $limit) : $rows;
 	}
 
-	/**
-	 * Returns successful page views whose latest known response is still successful.
-	 *
-	 * Raw rows and the dedicated page archive are merged. The obsolete generic
-	 * path dimension is intentionally ignored because it did not preserve status.
-	 *
-	 * @param string $from  Inclusive date.
-	 * @param string $to    Inclusive date.
-	 * @param int    $limit Maximum rows, or zero for all.
-	 *
-	 * @return array<int, object>
-	 */
-	private function getPageRows(string $from, string $to, int $limit): array
-	{
-		$db = $this->database;
-		$eventsAlias = 'page_event';
-		$statusAlias = 'page_status';
-		$rawQuery = $db->getQuery(true)
-			->select([
-				$db->quoteName($eventsAlias . '.path') . ' AS ' . $db->quoteName('label'),
-				'COUNT(*) AS ' . $db->quoteName('count'),
-			])
-			->from($db->quoteName('#__pungaanalytics_events', $eventsAlias))
-			->join(
-				'INNER',
-				$db->quoteName('#__pungaanalytics_page_status', $statusAlias)
-					. ' ON UNHEX(' . $db->quoteName($statusAlias . '.path_hash') . ')'
-					. ' = UNHEX(SHA2(' . $db->quoteName($eventsAlias . '.path') . ', 256))'
-					. ' AND CAST(' . $db->quoteName($statusAlias . '.path') . ' AS BINARY)'
-					. ' = CAST(' . $db->quoteName($eventsAlias . '.path') . ' AS BINARY)'
-			)
-			->where($db->quoteName($eventsAlias . '.is_bot') . ' = 0')
-			->where($db->quoteName($eventsAlias . '.is_automated') . ' = 0')
-			->where($db->quoteName($eventsAlias . '.event_type') . ' = ' . $db->quote('pageview'))
-			->where($db->quoteName($eventsAlias . '.http_status') . ' >= 200')
-			->where($db->quoteName($eventsAlias . '.http_status') . ' < 400')
-			->where($db->quoteName($statusAlias . '.last_status') . ' >= 200')
-			->where($db->quoteName($statusAlias . '.last_status') . ' < 400')
-			->group($db->quoteName($eventsAlias . '.path'));
-
-		$this->applyDateRange($rawQuery, $from, $to, true, $eventsAlias);
-		$db->setQuery($rawQuery);
-		$raw = $db->loadObjectList();
-
-		$pagesAlias = 'daily_page';
-		$archiveStatusAlias = 'archive_page_status';
-		$archiveQuery = $db->getQuery(true)
-			->select([
-				$db->quoteName($pagesAlias . '.path') . ' AS ' . $db->quoteName('label'),
-				'SUM(' . $db->quoteName($pagesAlias . '.pageview_count') . ') AS ' . $db->quoteName('count'),
-			])
-			->from($db->quoteName('#__pungaanalytics_daily_pages', $pagesAlias))
-			->join(
-				'INNER',
-				$db->quoteName('#__pungaanalytics_page_status', $archiveStatusAlias)
-					. ' ON ' . $db->quoteName($archiveStatusAlias . '.path_hash')
-					. ' = ' . $db->quoteName($pagesAlias . '.path_hash')
-			)
-			->where($db->quoteName($archiveStatusAlias . '.last_status') . ' >= 200')
-			->where($db->quoteName($archiveStatusAlias . '.last_status') . ' < 400')
-			->group($db->quoteName($pagesAlias . '.path'));
-
-		$this->applyDateRange($archiveQuery, $from, $to, false, $pagesAlias);
-		$db->setQuery($archiveQuery);
-
-		return $this->mergeCountRows($raw, $db->loadObjectList(), $limit);
-	}
 
 	/**
 	 * Returns grouped event dimensions.
@@ -1959,7 +1765,7 @@ final class StatisticsQueryService
 
 		if ($field === 'path' && $eventType === 'pageview' && !$bots)
 		{
-			return $this->getPageRows($from, $to, $limit);
+			return $this->getRanking('pages', $from, $to, ['limit' => $limit])['rows'];
 		}
 
 		$db = $this->database;
@@ -2770,12 +2576,14 @@ final class StatisticsQueryService
 	 *
 	 * @return string
 	 */
-	private function getEarliestDate(): string
+	private function getEarliestDate(bool $loginReport): string
 	{
 		$db = $this->database;
 		$dates = [];
 
-		foreach (['#__pungaanalytics_events', '#__pungaanalytics_daily'] as $table)
+		$tables = $loginReport ? ['#__pungaanalytics_daily_logins'] : ['#__pungaanalytics_events', '#__pungaanalytics_daily'];
+
+		foreach ($tables as $table)
 		{
 			$query = $db->getQuery(true)
 				->select('MIN(' . $db->quoteName('visit_date') . ')')

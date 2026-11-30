@@ -40,6 +40,14 @@ final class StatisticsArchiveService
 		$cutoff = new Date('now', $timezone);
 		$cutoff->modify('-' . max(0, $retentionDays - 1) . ' days');
 
+		$params = \Joomla\CMS\Component\ComponentHelper::getParams('com_pungaanalytics');
+		$loginDays = max(2, (int) $params->get('login_retention_days', 30));
+		$firstRetained = (new \DateTimeImmutable('now', new \DateTimeZone($timezone)))
+			->modify('-' . ($loginDays - 1) . ' days')->format('Y-m-d');
+		$db = $this->database;
+		$db->setQuery($db->getQuery(true)->delete($db->quoteName('#__pungaanalytics_logins'))
+			->where($db->quoteName('visit_date') . ' < ' . $db->quote($firstRetained)))->execute();
+
 		return $this->archiveBefore($cutoff->format('Y-m-d'));
 	}
 
@@ -111,6 +119,8 @@ final class StatisticsArchiveService
 		$db = $this->database;
 		$tables = [
 			'#__pungaanalytics_events',
+			'#__pungaanalytics_logins',
+			'#__pungaanalytics_daily_logins',
 			'#__pungaanalytics_page_status',
 			'#__pungaanalytics_daily',
 			'#__pungaanalytics_daily_pages',
@@ -422,14 +432,16 @@ final class StatisticsArchiveService
 		$eventsTable = $db->quoteName($db->replacePrefix('#__pungaanalytics_events'));
 		$networkTable = $db->quoteName($db->replacePrefix('#__pungaanalytics_daily_networks'));
 		$sql = 'INSERT INTO ' . $networkTable . ' ('
-			. '`visit_date`, `asn_number`, `human_visits`, `human_pageviews`, `automated_visits`, `automated_pageviews`, `bot_pageviews`'
+			. '`visit_date`, `asn_number`, `human_visits`, `human_pageviews`, `automated_visits`, `automated_pageviews`, `bot_pageviews`, `human_404`, `automated_404`, `bot_404`, `covered`'
 			. ') SELECT '
 			. '`visit_date`, `asn_number`, '
 			. "COUNT(DISTINCT CASE WHEN `is_bot` = 0 AND `is_automated` = 0 THEN `visitor_hash` END), "
 			. "SUM(CASE WHEN `is_bot` = 0 AND `is_automated` = 0 THEN 1 ELSE 0 END), "
 			. "COUNT(DISTINCT CASE WHEN `is_bot` = 0 AND `is_automated` = 1 THEN `visitor_hash` END), "
 			. "SUM(CASE WHEN `is_bot` = 0 AND `is_automated` = 1 THEN 1 ELSE 0 END), "
-			. "SUM(CASE WHEN `is_bot` = 1 THEN 1 ELSE 0 END) "
+			. "SUM(CASE WHEN `is_bot` = 1 THEN 1 ELSE 0 END), "
+			. "SUM(is_bot=0 AND is_automated=0 AND http_status=404), "
+			. "SUM(is_bot=0 AND is_automated=1 AND http_status=404), SUM(is_bot=1 AND http_status=404), COUNT(*) "
 			. 'FROM ' . $eventsTable
 			. ' WHERE `visit_date` < ' . $db->quote($cutoffDate)
 			. " AND `event_type` = 'pageview' AND `asn_number` > 0"
@@ -439,7 +451,11 @@ final class StatisticsArchiveService
 			. '`human_pageviews` = `human_pageviews` + VALUES(`human_pageviews`), '
 			. '`automated_visits` = `automated_visits` + VALUES(`automated_visits`), '
 			. '`automated_pageviews` = `automated_pageviews` + VALUES(`automated_pageviews`), '
-			. '`bot_pageviews` = `bot_pageviews` + VALUES(`bot_pageviews`)';
+			. '`bot_pageviews` = `bot_pageviews` + VALUES(`bot_pageviews`), '
+			. '`human_404` = `human_404` + VALUES(`human_404`), '
+			. '`automated_404` = `automated_404` + VALUES(`automated_404`), '
+			. '`bot_404` = `bot_404` + VALUES(`bot_404`), '
+			. '`covered` = `covered` + VALUES(`covered`)';
 
 		$db->setQuery($sql)->execute();
 	}

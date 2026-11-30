@@ -469,6 +469,12 @@ final class ReportController extends BaseController
 				Text::_('COM_PUNGAANALYTICS_SUSPECTED_AUTOMATED_PAGEVIEWS'),
 				Text::_('COM_PUNGAANALYTICS_KNOWN_BOT_PAGEVIEWS'),
 				Text::_('COM_PUNGAANALYTICS_TOTAL_PAGEVIEWS'),
+				Text::_('COM_PUNGAANALYTICS_NET_HUMAN_404'),
+				Text::_('COM_PUNGAANALYTICS_NET_AUTOMATED_404'),
+				Text::_('COM_PUNGAANALYTICS_NET_BOT_404'),
+				Text::_('COM_PUNGAANALYTICS_NET_ERRORS'),
+				Text::_('COM_PUNGAANALYTICS_NET_RATE'),
+				Text::_('COM_PUNGAANALYTICS_NET_COVERED'),
 			]);
 
 			foreach ($data['rows'] as $row)
@@ -482,6 +488,12 @@ final class ReportController extends BaseController
 					(int) ($row->automated_pageviews ?? 0),
 					(int) $row->bot_pageviews,
 					(int) $row->total_pageviews,
+					(int) $row->covered ? $row->human_404 : '',
+					(int) $row->covered ? $row->automated_404 : '',
+					(int) $row->covered ? $row->bot_404 : '',
+					(int) $row->covered ? $row->errors : '',
+					(int) $row->covered ? $row->rate : '',
+					(int) $row->covered,
 				]);
 			}
 

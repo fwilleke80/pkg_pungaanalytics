@@ -7,6 +7,7 @@ namespace Punga\Component\PungaAnalytics\Administrator\View\Dashboard;
 use Joomla\CMS\Component\ComponentHelper;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Language\Text;
+use Joomla\CMS\Router\Route;
 use Joomla\CMS\MVC\View\HtmlView as BaseHtmlView;
 use Joomla\CMS\Toolbar\ToolbarHelper;
 use Punga\Component\PungaAnalytics\Administrator\Service\AsnDatabaseService;
@@ -20,6 +21,11 @@ use Punga\Component\PungaAnalytics\Administrator\Service\CustomEventDefinitionSe
  */
 final class HtmlView extends BaseHtmlView
 {
+	/** @var array<string,string> Resolved report navigation. */
+	public array $navigation = [];
+
+	/** @var bool Whether the administrator requested the optional Overview rankings. */
+	public bool $showHighlights = false;
 	/** @var array<string, mixed> */
 	public array $data = [];
 
@@ -96,13 +102,10 @@ final class HtmlView extends BaseHtmlView
 			'automationreasons',
 		];
 
-		foreach ((new CustomEventDefinitionService())->getDefinitions($params) as $definition)
-		{
-			if ((bool) $definition['show_ranking'])
-			{
-				$allowedSortTables[] = (string) $definition['table_key'];
-			}
-		}
+		$definitions = (new CustomEventDefinitionService())->getDefinitions($params);
+		$rankingDefinitions = array_filter($definitions, static fn(array $definition): bool => (bool) $definition['show_ranking']);
+		$rankingTableKeys = array_column($rankingDefinitions, 'table_key');
+		$allowedSortTables = array_merge($allowedSortTables, $rankingTableKeys);
 		$requestedSortTable = strtolower($app->input->getCmd('sort_table', ''));
 		$this->sortTable = \in_array($requestedSortTable, $allowedSortTables, true)
 			? $requestedSortTable
@@ -115,7 +118,104 @@ final class HtmlView extends BaseHtmlView
 
 		/** @var \Punga\Component\PungaAnalytics\Administrator\Model\DashboardModel $model */
 		$model = $this->getModel();
-		$this->data = $model->getDashboardData($this->range, $this->activityTableRows);
+		$sortTableViews = [
+			'activity' => 'traffic',
+			'hours' => 'traffic',
+			'weekdays' => 'traffic',
+			'sources' => 'traffic',
+			'referrers' => 'traffic',
+			'referrerdetails' => 'traffic',
+			'pages' => 'content',
+			'notfound' => 'content',
+			'events' => 'content',
+			'countries' => 'audience',
+			'networks' => 'audience',
+			'languages' => 'audience',
+			'devices' => 'audience',
+			'browsers' => 'audience',
+			'bots' => 'quality',
+			'automationcountries' => 'quality',
+			'automationnetworks' => 'quality',
+			'automationpaths' => 'quality',
+			'automationreasons' => 'quality',
+			'humanoutliers' => 'quality',
+		];
+
+		foreach ($rankingTableKeys as $rankingTableKey)
+		{
+			$sortTableViews[(string) $rankingTableKey] = 'content';
+		}
+
+		$requestedDashboardView = strtolower(Factory::getApplication()->input->getCmd('dashboardview', ''));
+		$activeDashboardView = in_array($requestedDashboardView, ['overview', 'traffic', 'content', 'audience', 'quality', 'system', 'logins'], true)
+			? $requestedDashboardView
+			: ($sortTableViews[$this->sortTable] ?? 'overview');
+
+		$app = Factory::getApplication();
+		$requestedTrafficView = strtolower($app->input->getCmd('trafficview', ''));
+		if ($requestedTrafficView === '')
+		{
+			$requestedTrafficView = strtolower((string) $app->getUserState('com_pungaanalytics.dashboard.trafficview', 'activity'));
+		}
+		$activeTrafficView = match (true)
+		{
+			\in_array($this->sortTable, ['activity', 'hours', 'weekdays'], true) => 'activity',
+			\in_array($this->sortTable, ['sources', 'referrers', 'referrerdetails'], true) => 'acquisition',
+			\in_array($requestedTrafficView, ['activity', 'sessions', 'acquisition'], true) => $requestedTrafficView,
+			default => 'activity',
+		};
+		$requestedContentView = strtolower($app->input->getCmd('contentview', ''));
+		if ($requestedContentView === '')
+		{
+			$requestedContentView = strtolower((string) $app->getUserState('com_pungaanalytics.dashboard.contentview', 'pages'));
+		}
+		$activeContentView = match (true)
+		{
+			\in_array($this->sortTable, ['pages', 'notfound'], true) => 'pages',
+			\in_array($this->sortTable, $rankingTableKeys, true) => 'engagement',
+			$this->sortTable === 'events' => 'events',
+			$requestedContentView === 'engagement' && $rankingDefinitions === [] => 'pages',
+			\in_array($requestedContentView, ['pages', 'engagement', 'events'], true) => $requestedContentView,
+			default => 'pages',
+		};
+		$audienceViews = ['countries', 'networks', 'languages', 'devices', 'browsers'];
+		$requestedAudienceView = strtolower($app->input->getCmd('audienceview', ''));
+		if ($requestedAudienceView === '')
+		{
+			$requestedAudienceView = strtolower((string) $app->getUserState('com_pungaanalytics.dashboard.audienceview', 'countries'));
+		}
+		$activeAudienceView = \in_array($this->sortTable, $audienceViews, true)
+			? $this->sortTable
+			: (\in_array($requestedAudienceView, $audienceViews, true) ? $requestedAudienceView : 'countries');
+		$requestedQualityView = strtolower($app->input->getCmd('qualityview', ''));
+		if ($requestedQualityView === '')
+		{
+			$requestedQualityView = strtolower((string) $app->getUserState('com_pungaanalytics.dashboard.qualityview', 'automated'));
+		}
+		$activeQualityView = $this->sortTable === 'bots'
+			? 'bots'
+			: (str_starts_with($this->sortTable, 'automation') || $this->sortTable === 'humanoutliers'
+				? 'automated'
+				: (\in_array($requestedQualityView, ['automated', 'bots'], true) ? $requestedQualityView : 'automated'));
+
+		$app->setUserState('com_pungaanalytics.dashboard.trafficview', $activeTrafficView);
+		$app->setUserState('com_pungaanalytics.dashboard.contentview', $activeContentView);
+		$app->setUserState('com_pungaanalytics.dashboard.audienceview', $activeAudienceView);
+		$app->setUserState('com_pungaanalytics.dashboard.qualityview', $activeQualityView);
+		$this->navigation = compact('activeDashboardView', 'activeTrafficView', 'activeContentView', 'activeAudienceView', 'activeQualityView');
+		$child = $this->navigation['active' . ucfirst($activeDashboardView) . 'View'] ?? '';
+		// After storing the selected child and date range, use Joomla's exact sidebar URL.
+		if (in_array($activeDashboardView, ['traffic', 'content', 'audience', 'quality'], true)
+			&& $app->input->getCmd($activeDashboardView . 'view', '') !== ''
+			&& $this->sortTable === '')
+		{
+			$app->redirect(Route::_('index.php?option=com_pungaanalytics&dashboardview=' . $activeDashboardView, false));
+			return;
+		}
+
+		$this->showHighlights = $activeDashboardView === 'overview' && $app->input->post->getInt('highlights', 0) === 1;
+		$this->data = $model->getDashboardData($this->range, $this->activityTableRows, $activeDashboardView, $child,
+			$this->sortTable === 'networks' ? ['sort' => $this->sort, 'direction' => $this->direction] : [], $this->showHighlights);
 		$this->countryStatus = (new CountryDatabaseService())->getStatus();
 		$this->asnStatus = (new AsnDatabaseService())->getStatus();
 		$this->version = $model->getInstalledVersion();
@@ -123,14 +223,14 @@ final class HtmlView extends BaseHtmlView
 		$document = $app->getDocument();
 		$webAssetManager = $document->getWebAssetManager();
 		$webAssetManager->registerAndUseStyle(
-			'com_pungaanalytics.admin.0.12.1',
-			'com_pungaanalytics/admin-0.12.1.css',
-			['version' => '0.12.1']
+			'com_pungaanalytics.admin.0.13.0',
+			'com_pungaanalytics/admin-0.13.0.css',
+			['version' => '0.13.0']
 		);
 		$webAssetManager->registerAndUseScript(
-			'com_pungaanalytics.dashboard.0.12.1',
-			'com_pungaanalytics/admin-0.12.1.js',
-			['version' => '0.12.1'],
+			'com_pungaanalytics.dashboard.0.13.0',
+			'com_pungaanalytics/admin-0.13.0.js',
+			['version' => '0.13.0'],
 			['defer' => true]
 		);
 

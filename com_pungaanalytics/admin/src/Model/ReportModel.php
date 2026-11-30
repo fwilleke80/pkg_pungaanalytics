@@ -233,11 +233,14 @@ final class ReportModel extends BaseDatabaseModel
 		array $history = []
 	): array
 	{
-		$data = $this->sortReportData(
-			$this->getQueryService()->getReportData($report, $range, $eventType, $history),
-			$sort,
-			$direction
-		);
+		$data = $this->getQueryService()->getReportData($report, $range, $eventType, $history,
+			compact('start', 'limit', 'sort', 'direction'));
+		if (isset($data['total']))
+		{
+			return $data;
+		}
+
+		$data = $this->sortReportData($data, $sort, $direction);
 		$data['total'] = \count($data['rows']);
 
 		if ($report !== 'history')
@@ -269,11 +272,8 @@ final class ReportModel extends BaseDatabaseModel
 		array $history = []
 	): array
 	{
-		return $this->sortReportData(
-			$this->getQueryService()->getReportData($report, $range, $eventType, $history),
-			$sort,
-			$direction
-		);
+		$data = $this->getQueryService()->getReportData($report, $range, $eventType, $history, compact('sort', 'direction'));
+		return isset($data['total']) ? $data : $this->sortReportData($data, $sort, $direction);
 	}
 
 	/**

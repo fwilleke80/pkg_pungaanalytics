@@ -38,7 +38,7 @@ final class DashboardController extends BaseController
 		$range = \in_array($range, $allowedRanges, true) ? $range : '7';
 		$range = $range === '0' ? 'all' : $range;
 
-		$allowedViews = ['overview', 'traffic', 'content', 'audience', 'quality', 'system'];
+		$allowedViews = ['overview', 'traffic', 'content', 'audience', 'quality', 'logins', 'system'];
 		$view = strtolower($this->input->getCmd('dashboardview', 'overview'));
 		$view = \in_array($view, $allowedViews, true) ? $view : 'overview';
 

@@ -572,7 +572,7 @@ $sortHeading = static function (
 					</tbody>
 				</table>
 			<?php elseif ($kind === 'network') : ?>
-				<p class="pa-panel-note"><?php echo Text::_('COM_PUNGAANALYTICS_NETWORKS_NOTE'); ?></p>
+				<p class="pa-panel-note"><?php echo Text::_('COM_PUNGAANALYTICS_NETWORKS_NOTE') . ' ' . Text::_('COM_PUNGAANALYTICS_NET_COVERAGE_NOTE'); ?></p>
 				<table class="table pa-table mb-0" id="pa-report-table">
 					<thead>
 						<tr>
@@ -583,6 +583,12 @@ $sortHeading = static function (
 							<?php echo $sortHeading('automated_visits', Text::_('COM_PUNGAANALYTICS_TABLE_AUTOMATED_VISITORS'), 'desc', 'text-end'); ?>
 							<?php echo $sortHeading('automated_pageviews', Text::_('COM_PUNGAANALYTICS_TABLE_AUTOMATED'), 'desc', 'text-end'); ?>
 							<?php echo $sortHeading('bot_pageviews', Text::_('COM_PUNGAANALYTICS_TABLE_BOT_VIEWS'), 'desc', 'text-end'); ?>
+							<?php echo $sortHeading('human_404', Text::_('COM_PUNGAANALYTICS_NET_HUMAN_404'), 'desc', 'text-end'); ?>
+							<?php echo $sortHeading('automated_404', Text::_('COM_PUNGAANALYTICS_NET_AUTOMATED_404'), 'desc', 'text-end'); ?>
+							<?php echo $sortHeading('bot_404', Text::_('COM_PUNGAANALYTICS_NET_BOT_404'), 'desc', 'text-end'); ?>
+							<?php echo $sortHeading('errors', Text::_('COM_PUNGAANALYTICS_NET_ERRORS'), 'desc', 'text-end'); ?>
+							<?php echo $sortHeading('rate', Text::_('COM_PUNGAANALYTICS_NET_RATE'), 'desc', 'text-end'); ?>
+							<th class="text-end"><?php echo Text::_('COM_PUNGAANALYTICS_NET_COVERED'); ?></th>
 							<?php echo $sortHeading('total_pageviews', Text::_('COM_PUNGAANALYTICS_TABLE_TOTAL_VIEWS'), 'desc', 'text-end'); ?>
 						</tr>
 					</thead>
@@ -608,6 +614,12 @@ $sortHeading = static function (
 							<td class="text-end"><?php echo $number($row->automated_visits ?? 0); ?></td>
 							<td class="text-end"><?php echo $number($row->automated_pageviews ?? 0); ?></td>
 							<td class="text-end"><?php echo $number($row->bot_pageviews); ?></td>
+							<td class="text-end"><?php echo (int) $row->covered > 0 ? $number($row->human_404) : '—'; ?></td>
+							<td class="text-end"><?php echo (int) $row->covered > 0 ? $number($row->automated_404) : '—'; ?></td>
+							<td class="text-end"><?php echo (int) $row->covered > 0 ? $number($row->bot_404) : '—'; ?></td>
+							<td class="text-end"><?php echo (int) $row->covered > 0 ? $number($row->errors) : '—'; ?></td>
+							<td class="text-end"><?php echo (int) $row->covered > 0 ? number_format((float) $row->rate, 2) . '%' : '—'; ?></td>
+							<td class="text-end"><?php echo $number($row->covered); ?></td>
 							<td class="text-end pa-count"><?php echo $number($row->total_pageviews); ?></td>
 						</tr>
 					<?php endforeach; ?>

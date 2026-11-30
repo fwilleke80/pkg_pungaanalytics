@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.13.2 — 2026-11-29
+
+- Overview loads its summary counters first. Show highlights calculates the top page, source, country and engagement cards for the selected range.
+- Overview skips distinct counts used by other reports and reads totals for the events configured for its summary.
+- Dashboard child-tab links store the selected tab and range and redirect to the canonical Joomla sidebar URL.
+
+## 0.13.1 — 2026-11-29
+
+- Fixed SQL error 1270 on Top Pages and screens or exports that include it. The page-status join converts both computed SHA-256 strings to the stored hash column’s ASCII binary collation before comparison.
+
+## 0.13.0 — 2026-11-29
+
+- Dashboard navigation loads the selected page and subview. ASN names are decoded once per request and the outlier preview selects its top 15 in SQL.
+- Pages, 404s, Networks, Automated Networks and Automated Paths combine retained and archived statistics before sorting and pagination. The raw-only Human Outliers report also paginates in SQL. Network-name sorting uses the installed local ASN mapping.
+- Networks shows sortable human, suspected automated and known-bot 404 counts, the combined total, and the error percentage among covered views. CSV includes the coverage denominator.
+- Login Activity records failed site and administrator logins, explicit authorisation denials and successful administrator logins. Detailed attempts expire independently of permanent daily counters.
+
 ## 0.12.1 — 2026-11-24
 
 - Fixed all System maintenance actions appearing to do nothing because the Reporting range form was invalidly nested inside Joomla's main `adminForm`.

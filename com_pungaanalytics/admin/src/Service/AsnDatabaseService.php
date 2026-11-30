@@ -13,6 +13,9 @@ use Joomla\Http\HttpFactory;
  */
 final class AsnDatabaseService
 {
+	/** @var array<int|string,string>|null Request-local organization names. */
+	private static ?array $organizations = null;
+
 	private const URL_TEMPLATE = 'https://download.db-ip.com/free/dbip-asn-lite-%s.csv.gz';
 	private const IPV4_RECORD_SIZE = 12;
 	private const IPV6_RECORD_SIZE = 36;
@@ -56,6 +59,7 @@ final class AsnDatabaseService
 			$this->activateFile($ipv4Temp, $directory . '/asn-ipv4.bin');
 			$this->activateFile($ipv6Temp, $directory . '/asn-ipv6.bin');
 			$this->activateFile($organizationsTemp, $directory . '/asn-organizations.json');
+			self::$organizations = null;
 			$this->activateFile($automationSignalsTemp, $directory . '/asn-automation-signals.json');
 
 			$metadata = [
@@ -252,7 +256,7 @@ final class AsnDatabaseService
 			@unlink($destination);
 		}
 
-		$response = HttpFactory::getHttp()->get($url, ['User-Agent' => 'Joomla Punga Analytics/0.12.1'], 90);
+		$response = HttpFactory::getHttp()->get($url, ['User-Agent' => 'Joomla Punga Analytics/0.13.0'], 90);
 
 		if ($response->code < 200 || $response->code >= 300)
 		{
@@ -526,16 +530,21 @@ final class AsnDatabaseService
 	 */
 	private function loadOrganizations(): array
 	{
+		if (self::$organizations !== null)
+		{
+			return self::$organizations;
+		}
+
 		$path = $this->getStorageDirectory() . '/asn-organizations.json';
 
 		if (!is_file($path) || !is_readable($path))
 		{
-			return [];
+			return self::$organizations = [];
 		}
 
 		$data = json_decode((string) file_get_contents($path), true);
 
-		return is_array($data) ? array_filter($data, 'is_string') : [];
+		return self::$organizations = is_array($data) ? array_filter($data, 'is_string') : [];
 	}
 
 	/**
