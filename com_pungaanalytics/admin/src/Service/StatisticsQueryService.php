@@ -44,11 +44,12 @@ final class StatisticsQueryService
 		'automationnetworks' => ['title' => 'COM_PUNGAANALYTICS_AUTOMATION_NETWORKS', 'kind' => 'automationnetwork'],
 		'automationpaths' => ['title' => 'COM_PUNGAANALYTICS_AUTOMATION_PATHS', 'kind' => 'automation'],
 		'automationreasons' => ['title' => 'COM_PUNGAANALYTICS_AUTOMATION_SIGNALS', 'kind' => 'automation'],
+		'sessionevidence' => ['title' => 'COM_PUNGAANALYTICS_SESSION_EVIDENCE', 'kind' => 'sessionevidence'],
 		'humanoutliers' => ['title' => 'COM_PUNGAANALYTICS_HUMAN_OUTLIERS', 'kind' => 'humanoutliers'],
 	];
 
 	/** Inactivity gap that starts a new cookieless session. */
-	private const SESSION_TIMEOUT_SECONDS = 1800;
+	private const SESSION_TIMEOUT_SECONDS = InteractionEvidence::SESSION_TIMEOUT_SECONDS;
 
 	/** @var array<int, array<string, mixed>> */
 	private array $customEventDefinitions;
@@ -186,8 +187,8 @@ final class StatisticsQueryService
 		$data['automationReasons'] = ($page === 'quality.automated')
 			? $this->getAutomationDimensionRows('reason', $from, $to, 12)
 			: [];
-		$data['humanOutliers'] = ($page === 'quality.automated')
-			? $this->getHumanOutlierRanking($from, $to, ['limit' => 15])['rows']
+		$data['sessionEvidence'] = ($page === 'quality.automated')
+			? $this->getHumanOutlierRanking($from, $to, ['limit' => 15, 'sort' => 'raw', 'direction' => 'desc', 'preview' => true], true)['rows']
 			: [];
 		$data['languages'] = ($page === 'audience.languages')
 			? $this->getDimensionRows('language_code', $from, $to, 12, false, 'pageview', true)
@@ -251,6 +252,13 @@ final class StatisticsQueryService
 	 */
 	private function getRanking(string $report, string $from, string $to, array $page): array
 	{
+		[$raw, $archive] = $this->rankingBounds($from, $to);
+		return (new RankedReportService($this->database))->read($report, $raw, $archive, $page);
+	}
+
+	/** @return array{string,string} Predicates for raw events and daily summaries. */
+	private function rankingBounds(string $from, string $to): array
+	{
 		$db = $this->database;
 		$range = $db->quote($from) . ' AND ' . $db->quote($to);
 		$raw = 'e.visit_date BETWEEN ' . $range;
@@ -260,8 +268,7 @@ final class StatisticsQueryService
 			$raw = 'e.visited_at BETWEEN ' . $db->quote($this->rawFromUtc) . ' AND ' . $db->quote($this->rawToUtc);
 			$archive = '1 = 0';
 		}
-
-		return (new RankedReportService($db))->read($report, $raw, $archive, $page);
+		return [$raw, $archive];
 	}
 
 	/**
@@ -342,9 +349,9 @@ final class StatisticsQueryService
 
 		[$from, $to] = $this->setReportingRange($range);
 		$ranking = RankedReportService::supports($report) ? $this->getRanking($report, $from, $to, $page) : [];
-		if ($report === 'humanoutliers')
+		if (in_array($report, ['humanoutliers', 'sessionevidence'], true))
 		{
-			$ranking = $this->getHumanOutlierRanking($from, $to, $page);
+			$ranking = $this->getHumanOutlierRanking($from, $to, $page, $report === 'sessionevidence');
 		}
 		$rows = $ranking['rows'] ?? match ($report)
 		{
@@ -1010,7 +1017,7 @@ final class StatisticsQueryService
 	}
 
 	/**
-	 * Returns high-volume visitor-days that are still classified as human.
+	 * Returns retained session evidence or high-volume non-automated sessions. Legacy rows remain grouped by visitor-day.
 	 *
 	 * This diagnostic is necessarily raw-data-only because permanent aggregates
 	 * deliberately discard the anonymous visitor sequence after archival.
@@ -1018,10 +1025,11 @@ final class StatisticsQueryService
 	 * @param string $from  Inclusive date.
 	 * @param string $to    Inclusive date.
 	 * @param array $page Optional sort, offset and limit.
+	 * @param bool $evidence Whether to include both positive and negative evidence.
 	 *
 	 * @return array<string,mixed>
 	 */
-	private function getHumanOutlierRanking(string $from, string $to, array $page): array
+	private function getHumanOutlierRanking(string $from, string $to, array $page, bool $evidence = false): array
 	{
 		$db = $this->database;
 		$engagementTypes = [];
@@ -1049,6 +1057,12 @@ final class StatisticsQueryService
 		$query = $db->getQuery(true)
 			->select([
 				$db->quoteName('visit_date'),
+				'session_start_id',
+				'MAX(is_automated) AS is_automated',
+				'MAX(automation_raw_score) AS automation_raw_score',
+				'MAX(human_score) AS human_score',
+				'MAX(human_likely) AS human_likely',
+				'MAX(human_reason) AS human_reason',
 				'MAX(' . $db->quoteName('asn_number') . ') AS ' . $db->quoteName('asn_number'),
 				'SUM(CASE WHEN ' . $db->quoteName('event_type') . ' = ' . $db->quote('pageview') . ' THEN 1 ELSE 0 END) AS ' . $db->quoteName('pageviews'),
 				'COUNT(DISTINCT CASE WHEN ' . $db->quoteName('event_type') . ' = ' . $db->quote('pageview') . ' THEN ' . $db->quoteName('path') . ' END) AS ' . $db->quoteName('unique_paths'),
@@ -1060,21 +1074,27 @@ final class StatisticsQueryService
 			])
 			->from($db->quoteName('#__pungaanalytics_events'))
 			->where($db->quoteName('is_bot') . ' = 0')
-			->where($db->quoteName('is_automated') . ' = 0')
-			->group([$db->quoteName('visit_date'), $db->quoteName('visitor_hash')])
-			->having('SUM(CASE WHEN ' . $db->quoteName('event_type') . ' = ' . $db->quote('pageview') . ' THEN 1 ELSE 0 END) >= 5');
+			->group(['visit_date', 'visitor_hash', 'session_start_id']);
+		if ($evidence)
+		{
+			$query->where('(is_automated = 1 OR automation_raw_score > 0 OR human_score > 0)');
+		}
+		else
+		{
+			$query->where('is_automated = 0')->having('pageviews >= 5');
+		}
 
 		$this->applyDateRange($query, $from, $to);
 		$fields = [
 			'date' => 'visit_date', 'pageviews' => 'pageviews', 'paths' => 'unique_paths',
 			'engagement' => 'engagement_events', 'asn' => 'asn_number', 'score' => 'automation_score',
-			'duration' => 'duration_seconds',
+			'duration' => 'duration_seconds', 'raw' => 'automation_raw_score', 'human' => 'human_score',
 		];
 		$sort = $page['sort'] ?? '';
 		$direction = $page['direction'] ?? '';
 		if (!isset($fields[$sort]))
 		{
-			$sort = 'pageviews';
+			$sort = $evidence ? 'raw' : 'pageviews';
 			$direction = 'desc';
 		}
 		$direction = $direction === 'asc' ? 'asc' : 'desc';
@@ -1082,8 +1102,8 @@ final class StatisticsQueryService
 		$limit = max(0, (int) ($page['limit'] ?? 0));
 		$query->select('TIMESTAMPDIFF(SECOND, MIN(visited_at), MAX(visited_at)) AS duration_seconds')
 			->order($db->quoteName($fields[$sort]) . ' ' . strtoupper($direction))
-			->order('pageviews DESC, automation_score DESC, visit_date DESC, visitor_hash ASC');
-		if ($limit > 0)
+			->order('pageviews DESC, automation_score DESC, visit_date DESC, visitor_hash ASC, session_start_id ASC');
+		if ($limit > 0 && empty($page['preview']))
 		{
 			$query->select('COUNT(*) OVER () AS ranking_total');
 		}
@@ -1820,52 +1840,8 @@ final class StatisticsQueryService
 	 */
 	private function getEventItems(string $eventType, string $from, string $to, int $limit): array
 	{
-		$db = $this->database;
-		$query = $db->getQuery(true)
-			->select([
-				$db->quoteName('item_title'),
-				$db->quoteName('item_id'),
-				$db->quoteName('item_type'),
-				$db->quoteName('path'),
-				'COUNT(*) AS ' . $db->quoteName('count'),
-			])
-			->from($db->quoteName('#__pungaanalytics_events'))
-			->where($db->quoteName('is_bot') . ' = 0')
-			->where($db->quoteName('is_automated') . ' = 0')
-			->where($db->quoteName('event_type') . ' = :eventType')
-			->group([
-				$db->quoteName('item_title'),
-				$db->quoteName('item_id'),
-				$db->quoteName('item_type'),
-				$db->quoteName('path'),
-			])
-			->bind(':eventType', $eventType);
-
-		$this->applyDateRange($query, $from, $to);
-		$db->setQuery($query);
-		$raw = $db->loadObjectList();
-		$aggregateQuery = $db->getQuery(true)
-			->select([
-				$db->quoteName('item_title'),
-				$db->quoteName('item_id'),
-				$db->quoteName('item_type'),
-				$db->quoteName('path'),
-				'SUM(' . $db->quoteName('event_count') . ') AS ' . $db->quoteName('count'),
-			])
-			->from($db->quoteName('#__pungaanalytics_daily_items'))
-			->where($db->quoteName('event_type') . ' = :archivedEventType')
-			->group([
-				$db->quoteName('item_title'),
-				$db->quoteName('item_id'),
-				$db->quoteName('item_type'),
-				$db->quoteName('path'),
-			])
-			->bind(':archivedEventType', $eventType);
-
-		$this->applyDateRange($aggregateQuery, $from, $to, false);
-		$db->setQuery($aggregateQuery);
-
-		return $this->mergeItemRows($raw, $db->loadObjectList(), $limit);
+		[$raw, $archive] = $this->rankingBounds($from, $to);
+		return (new RankedReportService($this->database))->items($eventType, $raw, $archive, $limit);
 	}
 
 	/**
@@ -2079,58 +2055,6 @@ final class StatisticsQueryService
 		return $limit > 0 ? array_slice($rows, 0, $limit) : $rows;
 	}
 
-	/**
-	 * Merges raw and archived custom-event item rows.
-	 *
-	 * @param array<int, object> $raw      Raw rows.
-	 * @param array<int, object> $archived Archived rows.
-	 * @param int                $limit    Maximum rows, or zero for all.
-	 *
-	 * @return array<int, object>
-	 */
-	private function mergeItemRows(array $raw, array $archived, int $limit): array
-	{
-		$rows = [];
-
-		foreach (array_merge($raw, $archived) as $source)
-		{
-			$values = [
-				(string) ($source->item_title ?? ''),
-				(string) ($source->item_id ?? ''),
-				(string) ($source->item_type ?? ''),
-				(string) ($source->path ?? ''),
-			];
-			$keyValues = array_map(
-				static fn(string $value): string => mb_strtolower($value, 'UTF-8'),
-				$values
-			);
-			$key = json_encode($keyValues, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
-				?: implode("\0", $keyValues);
-
-			if (!isset($rows[$key]))
-			{
-				$rows[$key] = (object) [
-					'item_title' => $values[0],
-					'item_id' => $values[1],
-					'item_type' => $values[2],
-					'path' => $values[3],
-					'count' => 0,
-				];
-			}
-
-			$rows[$key]->count += (int) ($source->count ?? 0);
-		}
-
-		$rows = array_values($rows);
-		usort(
-			$rows,
-			static fn(object $left, object $right): int =>
-				((int) $right->count <=> (int) $left->count)
-				?: strnatcasecmp((string) $left->item_title, (string) $right->item_title)
-		);
-
-		return $limit > 0 ? array_slice($rows, 0, $limit) : $rows;
-	}
 
 
 	/**

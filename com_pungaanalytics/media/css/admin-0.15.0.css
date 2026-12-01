@@ -397,14 +397,23 @@
 
 .pa-grid
 {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr));
+	display: flex;
+	flex-wrap: wrap;
 	gap: 1rem;
+	min-width: 0;
 }
 
-.pa-grid--content
+/* At most two panels, wrapping according to the available content width. */
+.pa-grid > .pa-panel
 {
-	grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
+	flex: 1 1 max(28rem, calc((100% - 1rem) / 2));
+	min-width: 0;
+}
+
+.pa-grid > .pa-panel--wide,
+.pa-grid--time > .pa-panel
+{
+	flex-basis: 100%;
 }
 
 .pa-panel
@@ -501,6 +510,7 @@
 .pa-panel__body--flush
 {
 	padding: 0;
+	overflow-x: auto;
 }
 
 .pa-table
@@ -775,11 +785,6 @@
 	color: var(--pa-text-muted);
 }
 
-.pa-grid--time
-{
-	grid-template-columns: minmax(0, 1fr);
-}
-
 .pa-time-table
 {
 	max-height: 35rem;
@@ -1021,11 +1026,9 @@
 		padding: 0.65rem;
 	}
 
-	.pa-grid,
-	.pa-grid--content,
-	.pa-grid--time
+	.pa-grid > .pa-panel
 	{
-		grid-template-columns: 1fr;
+		flex-basis: 100%;
 	}
 
 	.pa-report__actions

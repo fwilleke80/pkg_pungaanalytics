@@ -12,14 +12,12 @@ use Joomla\Database\DatabaseInterface;
 /**
  * Classifies retained non-bot traffic conservatively as suspected automation.
  *
- * Classification is visitor-day based because Punga Analytics deliberately
+ * Session boundaries are inferred within a visitor-day because Punga Analytics deliberately
  * rotates its privacy-preserving visitor hash at local midnight. A hosting or
  * cloud network is only a signal; it is never sufficient by itself.
  */
 final class AutomationClassificationService
 {
-	private const AUTOMATION_THRESHOLD = 4;
-
 	/** @var array<int, true>|null */
 	private static ?array $hostingAsns = null;
 
@@ -33,12 +31,9 @@ final class AutomationClassificationService
 	}
 
 	/**
-	 * Re-evaluates one anonymous visitor-day and updates all of its raw events.
-	 *
-	 * @param string $visitDate   Site-local visit date.
+	 * Re-evaluates inferred sessions within one anonymous visitor-day. Bot rows are never modified.
+	 * @param string $visitDate Site-local date.
 	 * @param string $visitorHash Daily anonymous visitor hash.
-	 *
-	 * @return void
 	 */
 	public function refreshVisitor(string $visitDate, string $visitorHash): void
 	{
@@ -47,219 +42,109 @@ final class AutomationClassificationService
 		{
 			return;
 		}
-
-		$params = ComponentHelper::getParams('com_pungaanalytics');
-
-		if (!(bool) $params->get('automation_detection', 1))
-		{
-			$this->applyClassification($visitDate, $visitorHash, 0, false, '');
-
-			return;
-		}
-
 		$db = $this->database;
-		$definitions = (new CustomEventDefinitionService())->getDefinitions($params);
-		$engagementTypes = [];
-
-		foreach ($definitions as $definition)
+		$params = ComponentHelper::getParams('com_pungaanalytics');
+		$enabled = (bool) $params->get('automation_detection', 1);
+		$definitions = (new CustomEventDefinitionService())->getDefinitionsByType($params);
+		// Use the existing visitor/session scan index. A locking read avoids stale evidence
+		// when simultaneous requests are logged; RankingSummaryService retries deadlocks.
+		$query = $db->getQuery(true)->select([
+			'id', 'visited_at', 'event_type', 'path', 'component', 'item_type', 'item_id', 'http_status', 'asn_number',
+			'session_start_id', 'is_automated', 'automation_score', 'automation_raw_score', 'automation_reason',
+			'human_score', 'human_reason', 'human_likely',
+		])->from($db->quoteName('#__pungaanalytics_events'))
+			->where('is_bot = 0')->where('visit_date = ' . $db->quote($visitDate))
+			->where('visitor_hash = ' . $db->quote($visitorHash))->order('visited_at ASC, id ASC');
+		$db->setQuery((string) $query . ' FOR UPDATE');
+		foreach (InteractionEvidence::sessions($db->loadObjectList()) as $session)
 		{
-			if ((bool) ($definition['record'] ?? false))
+			$hosting = false;
+			foreach ($session as $event)
 			{
-				$engagementTypes[] = (string) $definition['event_type'];
+				$hosting = $hosting || $this->isHostingAsn((int) $event->asn_number);
 			}
+			$score = $enabled ? InteractionEvidence::score($session, $definitions, $hosting,
+				(int) $params->get('automation_threshold', 4), (int) $params->get('human_threshold', 3),
+				(int) $params->get('human_navigation_weight', 2)) : [
+				'raw' => 0, 'human' => 0, 'effective' => 0, 'automated' => false, 'likely' => false,
+				'negative' => '', 'positive' => '',
+			];
+			$this->applySession($session, $score, $enabled);
 		}
-
-		$hasEngagementDefinitions = $engagementTypes !== [];
-		$engagementExpression = '0';
-
-		if ($hasEngagementDefinitions)
-		{
-			$quotedTypes = implode(', ', array_map(
-				static fn(string $eventType): string => $db->quote($eventType),
-				$engagementTypes
-			));
-			$engagementExpression = 'SUM(CASE WHEN ' . $db->quoteName('event_type')
-				. ' IN (' . $quotedTypes . ') THEN 1 ELSE 0 END)';
-		}
-
-		$query = $db->getQuery(true)
-			->select([
-				'MAX(' . $db->quoteName('asn_number') . ') AS ' . $db->quoteName('asn_number'),
-				'SUM(CASE WHEN ' . $db->quoteName('event_type') . ' = ' . $db->quote('pageview')
-					. ' THEN 1 ELSE 0 END) AS ' . $db->quoteName('pageviews'),
-				'COUNT(DISTINCT CASE WHEN ' . $db->quoteName('event_type') . ' = ' . $db->quote('pageview')
-					. ' THEN ' . $db->quoteName('path') . ' END) AS ' . $db->quoteName('unique_paths'),
-				$engagementExpression . ' AS ' . $db->quoteName('engagement_events'),
-				'SUM(' . $db->quoteName('is_bot') . ') AS ' . $db->quoteName('bot_events'),
-				'MIN(' . $db->quoteName('visited_at') . ') AS ' . $db->quoteName('first_seen'),
-				'MAX(' . $db->quoteName('visited_at') . ') AS ' . $db->quoteName('last_seen'),
-			])
-			->from($db->quoteName('#__pungaanalytics_events'))
-			->where($db->quoteName('visit_date') . ' = :visitDate')
-			->where($db->quoteName('visitor_hash') . ' = :visitorHash')
-			->bind(':visitDate', $visitDate)
-			->bind(':visitorHash', $visitorHash);
-		$db->setQuery($query);
-		$row = $db->loadObject();
-
-		if ($row === null || (int) ($row->bot_events ?? 0) > 0)
-		{
-			$this->applyClassification($visitDate, $visitorHash, 0, false, '');
-
-			return;
-		}
-
-		$pageviews = (int) ($row->pageviews ?? 0);
-		$uniquePaths = (int) ($row->unique_paths ?? 0);
-		$engagementEvents = (int) ($row->engagement_events ?? 0);
-		$firstSeen = strtotime((string) ($row->first_seen ?? ''));
-		$lastSeen = strtotime((string) ($row->last_seen ?? ''));
-		$elapsedSeconds = $firstSeen !== false && $lastSeen !== false
-			? max(0, $lastSeen - $firstSeen)
-			: 0;
-		$score = 0;
-		$reasons = [];
-
-		$hostingNetwork = $this->isHostingAsn((int) ($row->asn_number ?? 0));
-
-		if ($hostingNetwork)
-		{
-			$score += 2;
-			$reasons[] = 'hosting_network';
-		}
-
-		// On sites with configured semantic engagement events, a hosting/cloud
-		// visitor-day that never engages is a useful second signal. This is
-		// intentionally reversible: a later engagement event immediately causes
-		// the visitor-day to be evaluated again and removes this penalty.
-		if ($hostingNetwork && $hasEngagementDefinitions && $pageviews >= 1 && $engagementEvents === 0)
-		{
-			$score += 2;
-			$reasons[] = 'hosting_no_engagement';
-		}
-
-		if ($pageviews >= 6 && $uniquePaths >= 5 && $elapsedSeconds <= 120)
-		{
-			$score += 3;
-			$reasons[] = 'rapid_enumeration';
-		}
-
-		if ($pageviews >= 10 && $elapsedSeconds <= 300)
-		{
-			$score += 2;
-			$reasons[] = 'high_request_rate';
-		}
-
-		if ($pageviews >= 30)
-		{
-			$score += 2;
-			$reasons[] = 'high_volume';
-		}
-
-		if ($pageviews >= 100)
-		{
-			$score += 2;
-			$reasons[] = 'very_high_volume';
-		}
-
-		if ($pageviews >= 250)
-		{
-			$score += 2;
-			$reasons[] = 'extreme_volume';
-		}
-
-		if (!$hostingNetwork && $hasEngagementDefinitions && $pageviews >= 6 && $engagementEvents === 0)
-		{
-			$score += 1;
-			$reasons[] = 'no_engagement';
-		}
-
-		if ($engagementEvents > 0 && $pageviews > 0)
-		{
-			$engagementDensity = $engagementEvents / $pageviews;
-
-			if ($engagementEvents >= 4 && $engagementDensity >= 0.25)
-			{
-				$score -= 3;
-			}
-			elseif ($engagementEvents >= 2 && $engagementDensity >= 0.10)
-			{
-				$score -= 2;
-			}
-			elseif ($engagementDensity >= 0.05)
-			{
-				$score -= 1;
-			}
-		}
-
-		$score = max(0, min(15, $score));
-		$isAutomated = $score >= self::AUTOMATION_THRESHOLD;
-		$reason = implode(',', array_unique($reasons));
-		$this->applyClassification($visitDate, $visitorHash, $score, $isAutomated, $reason);
 	}
 
-	/**
-	 * Reclassifies every retained non-bot visitor-day.
-	 *
-	 * @return int Number of visitor-days evaluated.
-	 */
+	/** @return int Number of retained visitor-days evaluated. */
 	public function reclassifyRetained(): int
 	{
 		$db = $this->database;
-		$query = $db->getQuery(true)
-			->select([
-				$db->quoteName('visit_date'),
-				$db->quoteName('visitor_hash'),
-			])
-			->from($db->quoteName('#__pungaanalytics_events'))
-			->where($db->quoteName('is_bot') . ' = 0')
-			->group([
-				$db->quoteName('visit_date'),
-				$db->quoteName('visitor_hash'),
-			]);
-		$db->setQuery($query);
-		$rows = $db->loadObjectList();
-
-		foreach ($rows as $row)
+		$summaries = new RankingSummaryService($db);
+		$count = 0;
+		$lastDate = '1000-01-01';
+		$lastHash = '';
+		do
 		{
-			$this->refreshVisitor((string) $row->visit_date, (string) $row->visitor_hash);
+			$query = $db->getQuery(true)->select(['visit_date', 'visitor_hash'])
+				->from($db->quoteName('#__pungaanalytics_events'))->where('is_bot = 0')
+				->where('(visit_date > ' . $db->quote($lastDate) . ' OR (visit_date = ' . $db->quote($lastDate)
+					. ' AND visitor_hash > ' . $db->quote($lastHash) . '))')
+				->group(['visit_date', 'visitor_hash'])->order('visit_date ASC, visitor_hash ASC');
+			$rows = $db->setQuery($query, 0, 250)->loadObjectList();
+			foreach ($rows as $row)
+			{
+				$lastDate = (string) $row->visit_date;
+				$lastHash = (string) $row->visitor_hash;
+				$summaries->write($lastDate, function () use ($lastDate, $lastHash): void
+				{
+					$this->refreshVisitor($lastDate, $lastHash);
+				});
+				++$count;
+			}
 		}
-
-		return count($rows);
+		while (count($rows) === 250);
+		return $count;
 	}
 
 	/**
-	 * Applies one classification to all events of a visitor-day.
-	 *
-	 * @param string $visitDate   Site-local visit date.
-	 * @param string $visitorHash Daily anonymous visitor hash.
-	 * @param int    $score       Automation score.
-	 * @param bool   $automated   Whether the threshold was reached.
-	 * @param string $reason      Comma-separated positive reason codes.
-	 *
-	 * @return void
+	 * Persists only changed rows; a late interaction can change earlier events in its session.
+	 * @param array<int, object> $session Ordered event rows.
+	 * @param array $score Computed evidence.
+	 * @param bool $enabled Whether classification is enabled.
 	 */
-	private function applyClassification(
-		string $visitDate,
-		string $visitorHash,
-		int $score,
-		bool $automated,
-		string $reason
-	): void
+	private function applySession(array $session, array $score, bool $enabled): void
 	{
 		$db = $this->database;
-		$query = $db->getQuery(true)
-			->update($db->quoteName('#__pungaanalytics_events'))
-			->set($db->quoteName('is_automated') . ' = ' . ($automated ? '1' : '0'))
-			->set($db->quoteName('automation_score') . ' = ' . max(0, min(15, $score)))
-			->set($db->quoteName('automation_reason') . ' = :reason')
-			->where($db->quoteName('visit_date') . ' = :visitDate')
-			->where($db->quoteName('visitor_hash') . ' = :visitorHash')
-			->where($db->quoteName('is_bot') . ' = 0')
-			->bind(':reason', $reason)
-			->bind(':visitDate', $visitDate)
-			->bind(':visitorHash', $visitorHash);
-		$db->setQuery($query)->execute();
+		$values = [
+			'session_start_id' => $enabled ? (int) $session[0]->id : 0,
+			'is_automated' => (int) $score['automated'],
+			'automation_score' => $score['effective'],
+			'automation_raw_score' => $score['raw'],
+			'automation_reason' => $score['negative'],
+			'human_score' => $score['human'],
+			'human_reason' => $score['positive'],
+			'human_likely' => (int) $score['likely'],
+		];
+		$ids = [];
+		foreach ($session as $event)
+		{
+			foreach ($values as $key => $value)
+			{
+				if ((string) $event->$key !== (string) $value)
+				{
+					$ids[] = (int) $event->id;
+					break;
+				}
+			}
+		}
+		foreach (array_chunk($ids, 500) as $chunk)
+		{
+			$query = $db->getQuery(true)->update($db->quoteName('#__pungaanalytics_events'))
+				->where('is_bot = 0')->where('id IN (' . implode(',', $chunk) . ')');
+			foreach ($values as $key => $value)
+			{
+				$query->set($db->quoteName($key) . ' = ' . (is_int($value) ? $value : $db->quote($value)));
+			}
+			$db->setQuery($query)->execute();
+		}
 	}
 
 	/**

@@ -112,23 +112,67 @@ final class RankedReportService
 		return compact('rows', 'total', 'sort', 'direction');
 	}
 
+	/** @return string Select detail for days awaiting a summary or an exact rolling window. */
+	private function unprepared(string $raw, string $archive): string
+	{
+		return $archive === '1 = 0' ? $raw : "$raw AND e.visit_date IN (
+			SELECT d.visit_date FROM #__pungaanalytics_rank_days d WHERE d.ready=0)";
+	}
+
+	/**
+	 * Combines every item before applying a display limit. Zero returns the full export.
+	 * @param string $eventType Configured event type.
+	 * @param string $raw Raw-event date predicate.
+	 * @param string $archive Daily date predicate.
+	 * @param int $limit Maximum items to return.
+	 * @return array<int,object>
+	 */
+	public function items(string $eventType, string $raw, string $archive, int $limit): array
+	{
+		$type = $this->db->quote($eventType);
+		$raw = $this->unprepared($raw, $archive);
+		$sql = <<<SQL
+SELECT item_title,item_id,item_type,path,SUM(n) AS count FROM (
+ SELECT e.item_title,e.item_id,e.item_type,e.path,COUNT(*) AS n FROM #__pungaanalytics_events e
+ WHERE $raw AND e.is_bot=0 AND e.is_automated=0 AND e.event_type=$type GROUP BY e.item_title,e.item_id,e.item_type,e.path
+ UNION ALL
+ SELECT a.item_title,a.item_id,a.item_type,a.path,a.hits FROM #__pungaanalytics_rank_rows a
+ JOIN #__pungaanalytics_rank_days d ON d.visit_date=a.visit_date AND d.ready=1
+ WHERE $archive AND a.kind='item' AND a.event_type=$type
+ UNION ALL
+ SELECT a.item_title,a.item_id,a.item_type,a.path,a.event_count FROM #__pungaanalytics_daily_items a
+ WHERE $archive AND a.event_type=$type
+) parts GROUP BY item_title,item_id,item_type,path ORDER BY count DESC,item_title,item_id,item_type,path
+SQL;
+		if ($limit > 0)
+		{
+			$sql .= ' LIMIT ' . $limit;
+		}
+		return $this->db->setQuery($sql)->loadObjectList();
+	}
+
 	/** @return string Ranking of paths whose latest known status is successful. */
 	private function pages(string $raw, string $archive): string
 	{
+		$raw = $this->unprepared($raw, $archive);
 		return <<<SQL
-SELECT label, SUM(n) AS count FROM (
- SELECT e.path AS label, COUNT(*) AS n FROM #__pungaanalytics_events e
- JOIN #__pungaanalytics_page_status s ON s.path_hash IN (
-  CONVERT(SHA2(e.path, 256) USING ascii) COLLATE ascii_bin,
-  CONVERT(UPPER(SHA2(e.path, 256)) USING ascii) COLLATE ascii_bin
- ) AND CAST(s.path AS BINARY) = CAST(e.path AS BINARY)
- WHERE $raw AND e.event_type = 'pageview' AND e.is_bot = 0 AND e.is_automated = 0
- AND e.http_status BETWEEN 200 AND 399 AND s.last_status BETWEEN 200 AND 399 GROUP BY e.path
- UNION ALL
- SELECT a.path, SUM(a.pageview_count) FROM #__pungaanalytics_daily_pages a
- JOIN #__pungaanalytics_page_status s ON s.path_hash = a.path_hash
- WHERE $archive AND s.last_status BETWEEN 200 AND 399 GROUP BY a.path
-) parts GROUP BY label
+SELECT grouped.label, SUM(grouped.n) AS count FROM (
+ SELECT MIN(label) AS label, SUM(n) AS n FROM (
+  SELECT MIN(e.path) AS label, COUNT(*) AS n FROM #__pungaanalytics_events e
+  WHERE $raw AND e.event_type='pageview' AND e.is_bot=0 AND e.is_automated=0
+  AND e.http_status BETWEEN 200 AND 399 GROUP BY CAST(e.path AS BINARY)
+  UNION ALL
+  SELECT a.path, a.hits FROM #__pungaanalytics_rank_rows a JOIN #__pungaanalytics_rank_days d
+   ON d.visit_date=a.visit_date AND d.ready=1 WHERE $archive AND a.kind='page'
+  UNION ALL
+  SELECT a.path, a.pageview_count FROM #__pungaanalytics_daily_pages a WHERE $archive
+ ) parts GROUP BY CAST(label AS BINARY)
+) grouped WHERE EXISTS (
+ SELECT 1 FROM #__pungaanalytics_page_status s WHERE s.path_hash IN (
+  CONVERT(SHA2(grouped.label, 256) USING ascii) COLLATE ascii_bin,
+  CONVERT(UPPER(SHA2(grouped.label, 256)) USING ascii) COLLATE ascii_bin
+ ) AND CAST(s.path AS BINARY)=CAST(grouped.label AS BINARY) AND s.last_status BETWEEN 200 AND 399
+) GROUP BY grouped.label
 SQL;
 	}
 
@@ -150,6 +194,7 @@ SQL;
 	/** @return string Merged errors with the highest-volume external referrer per path. */
 	private function notFound(string $raw, string $archive): string
 	{
+		$raw = $this->unprepared($raw, $archive);
 		return <<<SQL
 SELECT path, SUM(human) AS human, SUM(automated) AS automated, SUM(bots) AS bots, SUM(n) AS total,
  MAX(CASE WHEN ref_rank = 1 THEN referrer_host ELSE '' END) AS top_referrer,
@@ -166,6 +211,10 @@ FROM (
   WHERE $raw AND e.event_type = 'pageview' AND e.http_status = 404 AND e.path <> ''
   GROUP BY e.path, e.referrer_host, e.is_bot, e.is_automated
   UNION ALL
+  SELECT a.path, a.referrer_host, a.is_bot, a.is_automated, a.hits, a.first_seen, a.last_seen
+  FROM #__pungaanalytics_rank_rows a JOIN #__pungaanalytics_rank_days d
+   ON d.visit_date=a.visit_date AND d.ready=1 WHERE $archive AND a.kind='404'
+  UNION ALL
   SELECT a.path, a.referrer_host, a.is_bot, a.is_automated, a.request_count, a.first_seen, a.last_seen
   FROM #__pungaanalytics_daily_404 a WHERE $archive AND a.path <> ''
  ) parts GROUP BY path, referrer_host
@@ -178,7 +227,7 @@ SQL;
 	{
 		return <<<SQL
 SELECT asn_number, SUM(hv) AS human_visits, SUM(hp) AS human_pageviews, SUM(av) AS automated_visits,
- SUM(ap) AS automated_pageviews, SUM(bp) AS bot_pageviews, SUM(hp+ap+bp) AS total_pageviews,
+ SUM(ap) AS automated_pageviews, SUM(bp) AS bot_pageviews, SUM(positive_hits) AS positive_pageviews, SUM(hp+ap+bp) AS total_pageviews,
  SUM(h) AS human_404, SUM(t) AS automated_404, SUM(b) AS bot_404, SUM(h+t+b) AS errors,
  SUM(covered) AS covered, ROUND(100.0 * SUM(h+t+b) / NULLIF(SUM(covered), 0), 2) AS rate
 FROM (
@@ -187,13 +236,14 @@ FROM (
  SUM(is_bot=0 AND is_automated=0) AS hp,
  COUNT(DISTINCT CASE WHEN is_bot=0 AND is_automated=1 THEN CONCAT(visit_date, ':', visitor_hash) END) AS av,
  SUM(is_bot=0 AND is_automated=1) AS ap, SUM(is_bot=1) AS bp,
+ SUM(is_bot=0 AND human_likely=1) AS positive_hits,
  SUM(is_bot=0 AND is_automated=0 AND http_status=404) AS h,
  SUM(is_bot=0 AND is_automated=1 AND http_status=404) AS t,
  SUM(is_bot=1 AND http_status=404) AS b, COUNT(*) AS covered
  FROM #__pungaanalytics_events e WHERE $raw AND e.event_type='pageview' AND e.asn_number>0 GROUP BY e.asn_number
  UNION ALL
  SELECT a.asn_number, a.human_visits, a.human_pageviews, a.automated_visits, a.automated_pageviews,
- a.bot_pageviews, a.human_404, a.automated_404, a.bot_404, a.covered FROM #__pungaanalytics_daily_networks a
+ a.bot_pageviews, 0, a.human_404, a.automated_404, a.bot_404, a.covered FROM #__pungaanalytics_daily_networks a
  WHERE $archive AND a.asn_number>0
 ) parts GROUP BY asn_number
 SQL;

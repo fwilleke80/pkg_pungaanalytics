@@ -41,6 +41,8 @@ return new class implements InstallerScriptInterface
 		foreach ([
 			'#__pungaanalytics_logins',
 			'#__pungaanalytics_daily_logins',
+			'#__pungaanalytics_rank_rows',
+			'#__pungaanalytics_rank_days',
 			'#__pungaanalytics_page_status',
 			'#__pungaanalytics_daily_pages',
 			'#__pungaanalytics_daily_session_events',
@@ -80,6 +82,8 @@ return new class implements InstallerScriptInterface
 		}
 
 		$this->ensureSchema();
+		$db = Factory::getContainer()->get(DatabaseInterface::class);
+		$db->setQuery('INSERT IGNORE INTO #__pungaanalytics_rank_days (visit_date) SELECT DISTINCT visit_date FROM #__pungaanalytics_events')->execute();
 		$this->rebuildPageStatusIndex();
 		$this->discardLegacyPathAggregates();
 		$this->migrateParameters();
@@ -117,6 +121,11 @@ CREATE TABLE IF NOT EXISTS `#__pungaanalytics_events` (
 	`is_automated` TINYINT(1) NOT NULL DEFAULT 0,
 	`automation_score` TINYINT UNSIGNED NOT NULL DEFAULT 0,
 	`automation_reason` VARCHAR(255) NOT NULL DEFAULT '',
+	`session_start_id` BIGINT UNSIGNED NOT NULL DEFAULT 0,
+	`automation_raw_score` TINYINT UNSIGNED NOT NULL DEFAULT 0,
+	`human_score` TINYINT UNSIGNED NOT NULL DEFAULT 0,
+	`human_reason` VARCHAR(1024) NOT NULL DEFAULT '',
+	`human_likely` TINYINT(1) NOT NULL DEFAULT 0,
 	`bot_name` VARCHAR(64) NOT NULL DEFAULT '',
 	`event_type` VARCHAR(64) NOT NULL DEFAULT 'pageview',
 	`item_type` VARCHAR(64) NOT NULL DEFAULT '',
@@ -157,6 +166,11 @@ SQL;
 		$this->ensureColumn($db, $table, $columns, 'is_automated', "TINYINT(1) NOT NULL DEFAULT 0 AFTER `is_bot`");
 		$this->ensureColumn($db, $table, $columns, 'automation_score', "TINYINT UNSIGNED NOT NULL DEFAULT 0 AFTER `is_automated`");
 		$this->ensureColumn($db, $table, $columns, 'automation_reason', "VARCHAR(255) NOT NULL DEFAULT '' AFTER `automation_score`");
+		$this->ensureColumn($db, $table, $columns, 'session_start_id', "BIGINT UNSIGNED NOT NULL DEFAULT 0");
+		$this->ensureColumn($db, $table, $columns, 'automation_raw_score', "TINYINT UNSIGNED NOT NULL DEFAULT 0");
+		$this->ensureColumn($db, $table, $columns, 'human_score', "TINYINT UNSIGNED NOT NULL DEFAULT 0");
+		$this->ensureColumn($db, $table, $columns, 'human_reason', "VARCHAR(1024) NOT NULL DEFAULT ''");
+		$this->ensureColumn($db, $table, $columns, 'human_likely', "TINYINT(1) NOT NULL DEFAULT 0");
 		$this->ensureColumn($db, $table, $columns, 'item_type', "VARCHAR(64) NOT NULL DEFAULT '' AFTER `event_type`");
 		$this->ensureColumn($db, $table, $columns, 'item_id', "VARCHAR(128) NOT NULL DEFAULT '' AFTER `item_type`");
 		$this->ensureColumn($db, $table, $columns, 'item_title', "VARCHAR(255) NOT NULL DEFAULT '' AFTER `item_id`");
@@ -377,6 +391,38 @@ CREATE TABLE IF NOT EXISTS `#__pungaanalytics_daily_logins` (
     `attempts` BIGINT UNSIGNED NOT NULL,
     PRIMARY KEY (`visit_date`, `client`, `outcome`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+SQL;
+
+		$queries[] = <<<'SQL'
+CREATE TABLE IF NOT EXISTS `#__pungaanalytics_rank_days` (
+ `visit_date` DATE NOT NULL,
+ `revision` BIGINT UNSIGNED NOT NULL DEFAULT 0,
+ `ready` TINYINT UNSIGNED NOT NULL DEFAULT 0,
+ PRIMARY KEY (`visit_date`),
+ KEY `idx_pending` (`ready`, `visit_date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 DEFAULT COLLATE=utf8mb4_unicode_ci
+SQL;
+		$queries[] = <<<'SQL'
+CREATE TABLE IF NOT EXISTS `#__pungaanalytics_rank_rows` (
+ `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+ `visit_date` DATE NOT NULL,
+ `kind` VARCHAR(8) NOT NULL,
+ `path` VARCHAR(1024) NOT NULL,
+ `referrer_host` VARCHAR(255) NOT NULL DEFAULT '',
+ `is_bot` TINYINT UNSIGNED NOT NULL DEFAULT 0,
+ `is_automated` TINYINT UNSIGNED NOT NULL DEFAULT 0,
+ `first_seen` DATETIME NULL,
+ `last_seen` DATETIME NULL,
+ `event_type` VARCHAR(64) NOT NULL DEFAULT '',
+ `item_type` VARCHAR(64) NOT NULL DEFAULT '',
+ `item_id` VARCHAR(128) NOT NULL DEFAULT '',
+ `item_title` VARCHAR(255) NOT NULL DEFAULT '',
+ `hits` BIGINT UNSIGNED NOT NULL,
+ PRIMARY KEY (`id`),
+ KEY `idx_kind_day` (`kind`, `visit_date`),
+ KEY `idx_type_day` (`event_type`, `visit_date`),
+ KEY `idx_day` (`visit_date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 DEFAULT COLLATE=utf8mb4_unicode_ci
 SQL;
 
 		foreach ($queries as $query)

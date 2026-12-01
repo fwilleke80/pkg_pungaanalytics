@@ -60,7 +60,7 @@ For eligible frontend page views and custom events, Punga Analytics stores:
 - Broad device category
 - Broad browser family
 - Traffic-quality classification: human, suspected automated, or detected bot
-- Conservative automation score and positive reason codes for retained non-bot traffic
+- Separate automation and human-interaction evidence scores for retained non-bot sessions
 - Broad bot name for detected bots
 - Logged-in status as a boolean value
 - Event type
@@ -80,6 +80,8 @@ It does **not** store:
 The visitor hash is an HMAC of the visitor IP address, User-Agent, site-local date, and Joomla site secret. It changes every local calendar day. The dashboard therefore reports **visitor-days**, not exact people or persistent sessions.
 
 ## Retention and permanent reports
+
+Top Pages, 404s and engagement rankings reuse daily counts for completed site-local days. After an update the system plugin prepares one pending day per eligible response, newest first, on Analytics administration requests and approximately one percent of frontend requests. Today and days awaiting preparation use detailed events. Reclassification queues the affected day again. Last 24 hours uses exact timestamps. Permanent archives take over when retention removes detailed events.
 
 Detailed raw events are retained for the configured number of complete
 site-local calendar days. When cleanup runs, Punga Analytics first converts every
@@ -449,45 +451,15 @@ Networks includes sortable 404 counts for each traffic class, total 404s, and th
 
 ## Traffic-quality classification
 
-Punga Analytics 0.11.0 separates traffic into **Human**, **Suspected
-automated**, and **Detected bot** categories. Detected bots continue to be detected
-from explicit crawler/bot and automation-client User-Agent patterns. Suspected
-automation is a separate conservative visitor-day classification for traffic
-that looks human at the User-Agent level but exhibits multiple infrastructure
-and behavioural signals.
+Punga Analytics 0.15.0 distinguishes detected bots, suspected automation, probable human activity and inconclusive non-suspected traffic. Normal human statistics include both probable-human and inconclusive non-suspected events, not verified people.
 
-The classifier currently considers signals such as:
+Detected bots remain independent of interaction scoring. Other events are classified per inferred cookieless session (30 minutes of inactivity or site-local midnight), rather than across a complete visitor-day. Hosting infrastructure, rapid enumeration, high request rate and volume contribute to the automation score. A lack of custom events is no longer treated as evidence against a visitor.
 
-- a hosting/cloud/datacenter ASN resolved by the local ASN database
-- rapid traversal of many different public paths
-- unusually high request rates
-- unusually high page-view volume within one anonymous visitor-day
-- repeated page views without any configured custom-event engagement
+In **Options → Custom Events**, assign a **Human interaction weight** (0–3) to meaningful custom events. Existing definitions default to 0; JavaScript alone proves nothing. Under **Options → Collection**, configure the automation threshold, probable-human threshold and navigation evidence. Positive evidence is bounded and repeated identical events do not accumulate unlimited credit.
 
-A hosting/cloud ASN contributes to the score but **never reaches the automation
-threshold on its own**. Configured custom-event engagement reduces suspicion in
-proportion to engagement density rather than acting as a blanket exemption. Very
-high page-view volumes (100+ and 250+ page views in one visitor-day) add stronger
-signals, so one isolated event cannot make a bulk crawler look human.
-The classifier is intentionally biased toward leaving ambiguous traffic in the
-human category rather than aggressively discarding legitimate visitors.
+**Traffic Quality → Suspected automation** shows raw and effective automation scores, human evidence, classification and contributing signals in the session evidence report. The human outlier report remains available. Network rows display non-suspected page views and probable-human page views from retained evaluated data. Optional Punga Sentinel network actions are review links rather than recommendations to block entire networks.
 
-When a retained visitor-day crosses the threshold, its requests are marked as
-suspected automated and are excluded from the normal human visitor, page-view,
-page, country, acquisition, session, and configured-event totals. They are not
-deleted: the **Traffic Quality → Suspected automation** area retains diagnostic
-breakdowns by country, network, page, and detection reason. **Detected bots** remain
-a separate child tab.
-
-Classification can change while a visitor-day develops. Each new request
-re-evaluates the complete retained anonymous visitor-day, so earlier requests in
-that day move with the final classification. **System → Reclassify retained
-traffic** can re-run the current rules against all raw data, for example after
-updating the ASN database or changing configured engagement events.
-
-Only retained raw visitor-days can be reclassified. Aggregates archived before
-0.11.0 do not contain the request sequence required to distinguish suspected
-automation retrospectively and therefore retain their historical classification.
+After installing or adjusting weights, use **System → Reclassify retained traffic** to apply current rules to existing raw events. This action may take time on a large database; it does not run automatically during installation. Previously archived totals remain unchanged. See [Human interaction evidence](docs/HUMAN_INTERACTION_EVIDENCE.md) for scoring details, privacy boundaries, setup examples and tests.
 
 ## Dashboard
 
@@ -518,7 +490,7 @@ The administrator dashboard includes:
 - Networks / ASNs with clean-human, suspected-automated, and detected-bot columns plus organization names, full report, CSV, and daily row history
 - External referrer hosts plus a separate **Referrer pages** table when the browser sends the source path; query strings and fragments are never stored
 - Browser-language, device-category, and browser-family pie charts with exact tables
-- Dedicated Traffic Quality area for suspected automation and detected bots, including a retained-raw-data **Human traffic outliers** diagnostic for unusually high-volume visitor-days that still classify as human
+- Dedicated Traffic Quality area for suspected automation and detected bots, including a retained-raw-data **Human traffic outliers** diagnostic for unusually high-volume sessions that are not suspected of automation
 - Custom event types
 - Row-level daily history links for pages, 404 paths, countries, networks/ASNs, sources, referrers, languages, devices, browsers, bots, event types, and configured event items
 - Clearly labeled paginated full-report links on dashboard panels
@@ -582,7 +554,7 @@ fallback. The package creates and publishes one instance in the administrator
 - Dashboard preview rows (Activity over time, Sessions over time, and configured custom-event rankings): 8
 - Default dashboard reporting range: 7 days
 - Location & Network: country detection uses the local DB-IP Country Lite database; ASN/network detection uses the local DB-IP ASN Lite database
-- Conservative suspected-automation detection enabled
+- Conservative suspected-automation detection enabled; automation threshold 4, probable-human threshold 3, navigation evidence maximum 2, custom-event weights initially 0
 - Excluded components: `com_ajax`, `com_users`, `com_pungaanalytics`
 - Excluded paths: `/administrator`, `/api`
 
@@ -691,4 +663,8 @@ Enabling query-string storage can collect search terms and other user input. It 
 
 ### Suspected automation tuning
 
-Hosting/cloud infrastructure alone is not an automation verdict. When configured semantic engagement events exist, hosting/cloud traffic without any such engagement supplies a second signal and can be classified provisionally. Later engagement automatically re-evaluates the complete visitor-day. Engagement credit is density-based: several meaningful interactions can reduce suspicion substantially, while one isolated event among hundreds of page views no longer cancels bulk-traffic signals. Visitor-days at 100 and 250 page views receive additional volume signals. The Traffic Quality page also lists high-volume visitor-days that remain human so false negatives can be inspected directly while raw data is retained.
+Configure event weights deliberately and inspect both raw and effective automation scores. Hosting infrastructure alone and absent engagement do not establish automation. The default effective threshold is four, and positive evidence can subtract at most four points. Session classifications can change retrospectively while raw events are available. See [Human interaction evidence](docs/HUMAN_INTERACTION_EVIDENCE.md) for precise scoring rules and limitations.
+
+## Punga Sentinel integration
+
+Optional; see [integration documentation](docs/SENTINEL.md).

@@ -115,6 +115,7 @@ final class ReportController extends BaseController
 			['automationpaths', ''],
 			['automationreasons', ''],
 			['humanoutliers', ''],
+			['sessionevidence', ''],
 		];
 		$activityData = $model->getExportData('activity', $range, '', '');
 
@@ -515,6 +516,24 @@ final class ReportController extends BaseController
 			return;
 		}
 
+		if ($kind === 'sessionevidence')
+		{
+			fputcsv($stream, array_map(static fn(string $key): string => Text::_('COM_PUNGAANALYTICS_' . $key), [
+				'DATE', 'FIRST_SEEN', 'ASN', 'NETWORK_ORGANIZATION', 'PAGEVIEWS', 'ENGAGEMENT_EVENTS',
+				'RAW_SCORE', 'HUMAN_SCORE', 'EFFECTIVE_SCORE', 'CLASSIFICATION', 'AUTOMATION_SIGNALS', 'POSITIVE_SIGNALS',
+			]));
+			foreach ($data['rows'] as $row)
+			{
+				$evaluated = (int) $row->session_start_id > 0;
+				fputcsv($stream, [$row->visit_date, $row->first_seen, (int) $row->asn_number, $row->organization,
+					(int) $row->pageviews, (int) $row->engagement_events, $evaluated ? (int) $row->automation_raw_score : '',
+					$evaluated ? (int) $row->human_score : '', (int) $row->automation_score,
+					Text::_(\Punga\Component\PungaAnalytics\Administrator\Service\InteractionEvidence::classificationKey($row)),
+					$row->automation_reason, $row->human_reason]);
+			}
+			return;
+		}
+
 		if ($kind === 'humanoutliers')
 		{
 			fputcsv($stream, [
@@ -554,6 +573,8 @@ final class ReportController extends BaseController
 				Text::_('COM_PUNGAANALYTICS_NETWORK_ORGANIZATION'),
 				Text::_('COM_PUNGAANALYTICS_SUSPECTED_AUTOMATED_VISITS'),
 				Text::_('COM_PUNGAANALYTICS_SUSPECTED_AUTOMATED_PAGEVIEWS'),
+				Text::_('COM_PUNGAANALYTICS_HUMAN_PAGEVIEWS'),
+				Text::_('COM_PUNGAANALYTICS_POSITIVE_PAGEVIEWS'),
 			]);
 
 			foreach ($data['rows'] as $row)
@@ -563,6 +584,8 @@ final class ReportController extends BaseController
 					(string) $row->organization,
 					(int) $row->automated_visits,
 					(int) $row->automated_pageviews,
+					(int) $row->human_pageviews,
+					(int) $row->positive_pageviews,
 				]);
 			}
 

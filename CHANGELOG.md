@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.15.0 — 2026-11-30
+
+- Infer automation classifications per cookieless session, retain raw/effective automation and human evidence scores, and re-evaluate earlier requests as meaningful interaction arrives.
+- Add configurable event weights, thresholds and navigation evidence, with bounded repeat credit and independent detected-bot classification.
+- Add session evidence diagnostics, sortable full report and CSV; retain the high-volume outlier report.
+- Show mixed-traffic evidence on network rows and replace block-network shortcuts with review links.
+- Wrap backend table panels into at most two columns with narrow-container stacking and horizontal overflow handling.
+- Add upgrade schema repair and classifier regression tests.
+
+## 0.14.1 — 2026-11-30
+
+- Optional Punga Sentinel integration: independent denied-request counters and rule shortcuts in traffic quality reports.
+- Share bot labels when Sentinel is installed. No Analytics database schema change.
+
+## 0.14.0 — 2026-11-30
+
+- Prepare daily Top Pages, 404 and engagement item counts for completed days while detailed events are still available. Changes to a visitor classification invalidate the affected day.
+- Top Pages checks the latest HTTP status after grouping by exact path. Engagement applies ranking limits in SQL.
+
 ## 0.13.2 — 2026-11-29
 
 - Overview loads its summary counters first. Show highlights calculates the top page, source, country and engagement cards for the selected range.

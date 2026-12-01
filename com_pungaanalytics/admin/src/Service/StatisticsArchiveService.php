@@ -15,7 +15,7 @@ use Joomla\Database\DatabaseInterface;
 final class StatisticsArchiveService
 {
 	/** Inactivity gap that starts a new cookieless session. */
-	private const SESSION_TIMEOUT_SECONDS = 1800;
+	private const SESSION_TIMEOUT_SECONDS = InteractionEvidence::SESSION_TIMEOUT_SECONDS;
 
 	/**
 	 * Creates the archive service.
@@ -92,6 +92,10 @@ final class StatisticsArchiveService
 					. ' WHERE `visit_date` < ' . $db->quote($cutoffDate)
 				)->execute();
 				$removed = $db->getAffectedRows();
+				foreach (['#__pungaanalytics_rank_rows', '#__pungaanalytics_rank_days'] as $table)
+				{
+					$db->setQuery('DELETE FROM ' . $db->quoteName($table) . ' WHERE visit_date < ' . $db->quote($cutoffDate))->execute();
+				}
 				$db->transactionCommit();
 
 				return $removed;
@@ -121,6 +125,8 @@ final class StatisticsArchiveService
 			'#__pungaanalytics_events',
 			'#__pungaanalytics_logins',
 			'#__pungaanalytics_daily_logins',
+			'#__pungaanalytics_rank_rows',
+			'#__pungaanalytics_rank_days',
 			'#__pungaanalytics_page_status',
 			'#__pungaanalytics_daily',
 			'#__pungaanalytics_daily_pages',
@@ -167,6 +173,12 @@ final class StatisticsArchiveService
 		}
 	}
 
+	/** @return string Shared maintenance lock for this site's analytics tables. */
+	public static function lockName(DatabaseInterface $db): string
+	{
+		return 'pungaanalytics_' . substr(hash('sha256', $db->replacePrefix('#__pungaanalytics_events')), 0, 48);
+	}
+
 	/**
 	 * Acquires the site-specific database advisory lock.
 	 *
@@ -175,8 +187,7 @@ final class StatisticsArchiveService
 	private function acquireLock(): string
 	{
 		$db = $this->database;
-		$table = $db->replacePrefix('#__pungaanalytics_events');
-		$lockName = 'pungaanalytics_' . substr(hash('sha256', $table), 0, 48);
+		$lockName = self::lockName($db);
 		$db->setQuery('SELECT GET_LOCK(' . $db->quote($lockName) . ', 10)');
 
 		if ((int) $db->loadResult() !== 1)
@@ -256,12 +267,12 @@ final class StatisticsArchiveService
 		$sql = 'INSERT INTO ' . $pagesTable . ' ('
 			. '`visit_date`, `path_hash`, `path`, `pageview_count`'
 			. ') SELECT '
-			. '`visit_date`, SHA2(`path`, 256), `path`, COUNT(*) '
+			. '`visit_date`, SHA2(MIN(`path`), 256), MIN(`path`), COUNT(*) '
 			. 'FROM ' . $eventsTable
 			. ' WHERE `visit_date` < ' . $db->quote($cutoffDate)
 			. " AND `is_bot` = 0 AND `is_automated` = 0 AND `event_type` = 'pageview'"
 			. ' AND `http_status` >= 200 AND `http_status` < 400'
-			. ' GROUP BY `visit_date`, `path` '
+			. ' GROUP BY `visit_date`, CAST(`path` AS BINARY) '
 			. 'ON DUPLICATE KEY UPDATE '
 			. '`path` = VALUES(`path`), '
 			. '`pageview_count` = `pageview_count` + VALUES(`pageview_count`)';

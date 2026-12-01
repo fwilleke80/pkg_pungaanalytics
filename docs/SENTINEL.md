@@ -1,0 +1,7 @@
+# Punga Sentinel integration
+
+Install Punga Sentinel 0.1.0 separately. Analytics 0.14.1 and later detects the component without requiring it. On Traffic Quality > Suspected Automation, network rows link to prefilled ASN rules. In 0.15.0 these are explicitly labelled Review network rule, with non-suspected and probable-human page-view counts alongside the link. A mixed network is not a recommendation to block all traffic. Probable-human counts cover retained evaluated events only. Detected Bots links to prefilled bot rules. The full reports have the same shortcuts. Saving requires Sentinel's `core.admin` permission and a Joomla CSRF token. A GET request does not change policy.
+
+Overview and Traffic Quality display actual and hypothetical blocks from Sentinel's hourly counters. They are not inserted into Analytics event, pageview, visitor or engagement tables. Sentinel owns retention; removing Sentinel removes these counters. Partial-hour date range boundaries are approximate. Sentinel does not rewrite Analytics traffic. Shared classifier labels apply to future allowed requests only, not archived data. Analytics 0.15.0 adds its own session-evidence columns; Sentinel retains ownership of its existing schema.
+
+Sentinel must run before any Joomla page cache plugin; static files or requests rejected upstream do not reach either plugin. See Sentinel's documentation for configuration, safety and tests.

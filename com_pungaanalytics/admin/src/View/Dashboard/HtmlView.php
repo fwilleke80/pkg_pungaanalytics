@@ -223,9 +223,9 @@ final class HtmlView extends BaseHtmlView
 		$document = $app->getDocument();
 		$webAssetManager = $document->getWebAssetManager();
 		$webAssetManager->registerAndUseStyle(
-			'com_pungaanalytics.admin.0.13.0',
-			'com_pungaanalytics/admin-0.13.0.css',
-			['version' => '0.13.0']
+			'com_pungaanalytics.admin.0.15.0',
+			'com_pungaanalytics/admin-0.15.0.css',
+			['version' => '0.15.0']
 		);
 		$webAssetManager->registerAndUseScript(
 			'com_pungaanalytics.dashboard.0.13.0',

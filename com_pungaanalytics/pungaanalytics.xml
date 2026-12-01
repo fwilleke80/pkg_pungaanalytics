@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <extension type="component" method="upgrade">
 	<name>COM_PUNGAANALYTICS</name>
-	<version>0.13.2</version>
+	<version>0.15.0</version>
 	<targetplatform name="joomla" version="6.*" />
-	<creationDate>2026-11-29</creationDate>
-	<author>Frank Willeke</author>
-	<copyright>Copyright (C) 2026 Frank Willeke</copyright>
+	<creationDate>2026-11-30</creationDate>
+	<author>Punga</author>
+	<copyright>Copyright (C) 2026 Punga</copyright>
 	<license>GNU General Public License version 2 or later</license>
 	<description>COM_PUNGAANALYTICS_XML_DESCRIPTION</description>
 	<namespace path="src">Punga\Component\PungaAnalytics</namespace>

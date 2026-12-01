@@ -123,6 +123,21 @@ final class ReportModel extends BaseDatabaseModel
 				'duration' => 'duration_seconds',
 			],
 		],
+		'sessionevidence' => [
+			'default' => 'raw',
+			'direction' => 'desc',
+			'fields' => [
+				'date' => 'visit_date',
+				'pageviews' => 'pageviews',
+				'paths' => 'unique_paths',
+				'engagement' => 'engagement_events',
+				'asn' => 'asn_number',
+				'score' => 'automation_score',
+				'duration' => 'duration_seconds',
+				'raw' => 'automation_raw_score',
+				'human' => 'human_score',
+			],
+		],
 		'notfound' => [
 			'default' => 'total',
 			'direction' => 'desc',

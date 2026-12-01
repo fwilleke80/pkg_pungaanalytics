@@ -115,9 +115,9 @@ final class HtmlView extends BaseHtmlView
 		$this->pagination->setAdditionalUrlParam('direction', $this->direction);
 
 		$app->getDocument()->getWebAssetManager()->registerAndUseStyle(
-			'com_pungaanalytics.admin.0.13.0',
-			'com_pungaanalytics/admin-0.13.0.css',
-			['version' => '0.13.0']
+			'com_pungaanalytics.admin.0.15.0',
+			'com_pungaanalytics/admin-0.15.0.css',
+			['version' => '0.15.0']
 		);
 
 		$reportTitle = $report === 'history'

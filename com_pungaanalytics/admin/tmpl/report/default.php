@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Joomla\CMS\Factory;
+use Punga\Component\PungaAnalytics\Administrator\Service\SentinelIntegration;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Layout\LayoutHelper;
 use Joomla\CMS\Router\Route;
@@ -218,6 +219,7 @@ $dashboardViewByReport = [
 	'automationpaths' => 'quality',
 	'automationreasons' => 'quality',
 	'humanoutliers' => 'quality',
+	'sessionevidence' => 'quality',
 ];
 $historyDashboardView = match ((string) ($history['dimension'] ?? ''))
 {
@@ -632,6 +634,8 @@ $sortHeading = static function (
 					<tbody><?php foreach ($this->data['rows'] as $row) : ?><tr><td class="text-break"><a href="<?php echo $escape('https://' . ltrim((string) $row->label, '/')); ?>" target="_blank" rel="noopener noreferrer"><?php echo $escape($row->label); ?></a></td><td class="text-end pa-count"><?php echo $number($row->count); ?></td></tr><?php endforeach; ?></tbody>
 				</table>
 				<p class="pa-panel-note"><?php echo Text::_('COM_PUNGAANALYTICS_REFERRER_PAGES_NOTE'); ?></p>
+			<?php elseif ($kind === 'sessionevidence') : ?>
+				<?php $evidenceRows = $this->data['rows']; $evidenceHeading = $sortHeading; require __DIR__ . '/../dashboard/sessionevidence.php'; ?>
 			<?php elseif ($kind === 'humanoutliers') : ?>
 				<table class="table pa-table mb-0">
 					<thead><tr><?php echo $sortHeading('date', Text::_('COM_PUNGAANALYTICS_DATE'), 'desc'); ?><?php echo $sortHeading('pageviews', Text::_('COM_PUNGAANALYTICS_PAGEVIEWS'), 'desc', 'text-end'); ?><?php echo $sortHeading('paths', Text::_('COM_PUNGAANALYTICS_UNIQUE_PATHS'), 'desc', 'text-end'); ?><?php echo $sortHeading('engagement', Text::_('COM_PUNGAANALYTICS_ENGAGEMENT_EVENTS'), 'desc', 'text-end'); ?><?php echo $sortHeading('asn', Text::_('COM_PUNGAANALYTICS_ASN'), 'asc'); ?><th><?php echo Text::_('COM_PUNGAANALYTICS_TABLE_NETWORK'); ?></th><?php echo $sortHeading('score', Text::_('COM_PUNGAANALYTICS_AUTOMATION_SCORE'), 'desc', 'text-end'); ?><th><?php echo Text::_('COM_PUNGAANALYTICS_AUTOMATION_SIGNALS'); ?></th><?php echo $sortHeading('duration', Text::_('COM_PUNGAANALYTICS_DURATION'), 'desc', 'text-end'); ?></tr></thead>
@@ -639,7 +643,7 @@ $sortHeading = static function (
 				</table>
 				<p class="pa-panel-note"><?php echo Text::_('COM_PUNGAANALYTICS_HUMAN_OUTLIERS_NOTE'); ?></p>
 			<?php elseif ($kind === 'automationnetwork') : ?>
-				<p class="pa-panel-note"><?php echo Text::_('COM_PUNGAANALYTICS_AUTOMATION_NOTE'); ?></p>
+				<p class="pa-panel-note"><?php echo Text::_('COM_PUNGAANALYTICS_NETWORK_CAUTION'); ?></p>
 				<table class="table pa-table mb-0" id="pa-report-table">
 					<thead><tr>
 						<?php echo $sortHeading('asn', Text::_('COM_PUNGAANALYTICS_ASN'), 'asc'); ?>
@@ -651,7 +655,7 @@ $sortHeading = static function (
 					<?php foreach ($this->data['rows'] as $row) : ?>
 						<tr>
 							<td class="text-nowrap">AS<?php echo (int) $row->asn_number; ?></td>
-							<td class="text-break"><?php echo $row->organization !== '' ? $escape($row->organization) : Text::_('COM_PUNGAANALYTICS_UNKNOWN'); ?></td>
+							<td class="text-break"><?php echo $row->organization !== '' ? $escape($row->organization) : Text::_('COM_PUNGAANALYTICS_UNKNOWN'); ?><div class="small text-muted"><?php echo Text::sprintf('COM_PUNGAANALYTICS_NETWORK_EVIDENCE', $number($row->human_pageviews), $number($row->positive_pageviews)); ?></div><?php echo SentinelIntegration::action('asn', (string) $row->asn_number); ?></td>
 							<td class="text-end"><?php echo $number($row->automated_visits); ?></td>
 							<td class="text-end pa-count"><?php echo $number($row->automated_pageviews); ?></td>
 						</tr>
@@ -808,6 +812,7 @@ $sortHeading = static function (
 									<?php else : ?>
 										<?php echo $escape($row->label); ?>
 									<?php endif; ?>
+									<?php if ($report === 'bots') : ?><?php echo SentinelIntegration::action('bot', (string) $row->label); ?><?php endif; ?>
 									<?php if (isset($historyDimensionByReport[$report])) : ?>
 										<a class="pa-history-link"
 											href="<?php echo Route::_(

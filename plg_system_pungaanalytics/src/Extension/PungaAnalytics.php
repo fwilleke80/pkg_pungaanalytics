@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Punga\Plugin\System\PungaAnalytics\Extension;
 
+use Punga\Component\PungaAnalytics\Administrator\Service\RankingSummaryService;
 use Punga\Component\PungaAnalytics\Administrator\Service\StatisticsArchiveService;
 use Punga\Component\PungaAnalytics\Administrator\Service\AutomationClassificationService;
 use Punga\Component\PungaAnalytics\Administrator\Service\CustomEventDefinitionService;
@@ -43,6 +44,7 @@ final class PungaAnalytics extends CMSPlugin implements SubscriberInterface
 			'onUserLoginFailure' => 'onLoginFailure',
 			'onUserAuthorisationFailure' => 'onLoginDenied',
 			'onUserAfterLogin' => 'onLoginSuccess',
+			'onAfterRespond' => 'onAfterRespond',
 			'onBeforeRespond' => 'onBeforeRespond',
 			'onPungaAnalyticsRecord' => 'onPungaAnalyticsRecord',
 			'onSimpleStatsRecord' => 'onSimpleStatsRecord',
@@ -110,6 +112,26 @@ final class PungaAnalytics extends CMSPlugin implements SubscriberInterface
 				$db->transactionRollback();
 				throw $exception;
 			}
+		}
+		catch (\Throwable $exception)
+		{
+			$this->logFailure($exception);
+		}
+	}
+
+	/** @return void Prepare one completed day after an eligible response. */
+	public function onAfterRespond(): void
+	{
+		try
+		{
+			$app = $this->getApplication();
+			$analytics = $app->isClient('administrator') && $app->input->getCmd('option') === 'com_pungaanalytics';
+			if (!$analytics && (!$app->isClient('site') || random_int(1, 100) !== 1))
+			{
+				return;
+			}
+			$today = new \DateTimeImmutable('now', new \DateTimeZone((string) $app->get('offset', 'UTC')));
+			(new RankingSummaryService($this->getDatabase()))->prepareNext($today->format('Y-m-d'));
 		}
 		catch (\Throwable $exception)
 		{
@@ -435,6 +457,11 @@ final class PungaAnalytics extends CMSPlugin implements SubscriberInterface
 			'is_automated' => 0,
 			'automation_score' => 0,
 			'automation_reason' => '',
+			'session_start_id' => 0,
+			'automation_raw_score' => 0,
+			'human_score' => 0,
+			'human_reason' => '',
+			'human_likely' => 0,
 			'bot_name' => mb_substr($botName, 0, 64),
 			'event_type' => mb_substr((string) $eventData['event_type'], 0, 64),
 			'item_type' => mb_substr((string) $eventData['item_type'], 0, 64),
@@ -443,15 +470,15 @@ final class PungaAnalytics extends CMSPlugin implements SubscriberInterface
 			'http_status' => max(0, min(599, (int) ($eventData['http_status'] ?? 0))),
 		];
 
-		$this->getDatabase()->insertObject('#__pungaanalytics_events', $row);
-
-		if (!$isBot)
+		$db = $this->getDatabase();
+		(new RankingSummaryService($db))->write($row->visit_date, function () use ($db, $row, $isBot): void
 		{
-			(new AutomationClassificationService($this->getDatabase()))->refreshVisitor(
-				$row->visit_date,
-				$row->visitor_hash
-			);
-		}
+			$db->insertObject('#__pungaanalytics_events', $row);
+			if (!$isBot)
+			{
+				(new AutomationClassificationService($db))->refreshVisitor($row->visit_date, $row->visitor_hash);
+			}
+		});
 
 		if ($row->event_type === 'pageview')
 		{
@@ -632,6 +659,14 @@ final class PungaAnalytics extends CMSPlugin implements SubscriberInterface
 	 */
 	private function classifyBot(string $userAgent): array
 	{
+		// Share claimed bot labels when Sentinel is available; preserve standalone behavior otherwise.
+		if (ComponentHelper::isEnabled('com_pungasentinel') && class_exists(\Punga\Component\PungaSentinel\Administrator\Service\PolicyEngine::class))
+		{
+			[$label] = \Punga\Component\PungaSentinel\Administrator\Service\PolicyEngine::classify($userAgent);
+
+			return [$label !== '', $label];
+		}
+
 		$rules = [
 			'googlebot' => 'Googlebot',
 			'bingbot' => 'Bingbot',

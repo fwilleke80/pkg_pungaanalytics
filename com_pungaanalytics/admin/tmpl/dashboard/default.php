@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Joomla\CMS\Factory;
+use Punga\Component\PungaAnalytics\Administrator\Service\SentinelIntegration;
 use Joomla\CMS\HTML\HTMLHelper;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Layout\LayoutHelper;
@@ -604,7 +605,7 @@ $automationNetworkRows = $sortDashboardRows($this->data['automationNetworks'] ??
 $automationPathRows = $sortDashboardRows($this->data['automationPaths'] ?? [], 'automationpaths');
 $automationReasonRows = $sortDashboardRows($this->data['automationReasons'] ?? [], 'automationreasons');
 $referrerDetailRows = $sortDashboardRows($this->data['referrerDetails'] ?? [], 'referrerdetails');
-$humanOutlierRows = $this->data['humanOutliers'] ?? [];
+$sessionEvidenceRows = $this->data['sessionEvidence'] ?? [];
 $eventRankingRows = [];
 
 foreach ($this->data['customEventRankings'] ?? [] as $ranking)
@@ -788,6 +789,7 @@ foreach ($this->data['customEventRankings'] ?? [] as $ranking)
 
 			<div class="pa-dashboard-page">
 				<?php if ($activeDashboardView === 'overview') : ?>
+					<?php require __DIR__ . '/sentinel.php'; ?>
 				<div class="pa-dashboard-tab">
 					<section class="pa-summary-metrics" aria-label="<?php echo Text::_('COM_PUNGAANALYTICS_OVERVIEW'); ?>">
 						<?php foreach ($summaryMetrics as [$value, $label, $icon]) : ?>
@@ -1648,25 +1650,29 @@ foreach ($this->data['customEventRankings'] ?? [] as $ranking)
 					<a class="nav-link<?php echo $activeQualityView === 'automated' ? ' active' : ''; ?>" href="<?php echo $dashboardBaseUrl('quality', 'automated'); ?>"><?php echo Text::_('COM_PUNGAANALYTICS_SUSPECTED_AUTOMATION'); ?></a>
 					<a class="nav-link<?php echo $activeQualityView === 'bots' ? ' active' : ''; ?>" href="<?php echo $dashboardBaseUrl('quality', 'bots'); ?>"><?php echo Text::_('COM_PUNGAANALYTICS_KNOWN_BOTS'); ?></a>
 				</nav>
+				<?php require __DIR__ . '/sentinel.php'; ?>
 				<?php if ($activeQualityView === 'automated') : ?><div class="pa-dashboard-tab">
 				<section class="pa-summary-metrics"><article class="pa-summary-metric"><span class="pa-summary-metric__label"><span class="icon-users"></span><?php echo Text::_('COM_PUNGAANALYTICS_TABLE_AUTOMATED_VISITORS'); ?></span><strong><?php echo $number($summary->automated_visits ?? 0); ?></strong></article><article class="pa-summary-metric"><span class="pa-summary-metric__label"><span class="icon-eye"></span><?php echo Text::_('COM_PUNGAANALYTICS_TABLE_AUTOMATED'); ?></span><strong><?php echo $number($summary->automated_pageviews ?? 0); ?></strong></article></section>
+				<p class="pa-panel-note"><?php echo Text::_('COM_PUNGAANALYTICS_NETWORK_CAUTION'); ?></p>
 				<div class="pa-grid pa-grid--content"><?php $automationPanels = [[Text::_('COM_PUNGAANALYTICS_AUTOMATION_COUNTRIES'), $automationCountryRows, 'automationcountries', 'automationcountries'], [Text::_('COM_PUNGAANALYTICS_AUTOMATION_NETWORKS'), $automationNetworkRows, 'automationnetworks', 'automationnetworks'], [Text::_('COM_PUNGAANALYTICS_AUTOMATION_PATHS'), $automationPathRows, 'automationpaths', 'automationpaths'], [Text::_('COM_PUNGAANALYTICS_AUTOMATION_SIGNALS'), $automationReasonRows, 'automationreasons', 'automationreasons']]; foreach ($automationPanels as [$title, $rows, $tableKey, $reportKey]) : ?>
 				<section class="pa-panel"><header class="pa-panel__header"><h3><?php echo $escape($title); ?></h3><a class="pa-view-all" href="<?php echo $reportUrl($reportKey); ?>"><?php echo Text::_('COM_PUNGAANALYTICS_VIEW_ALL'); ?></a></header><div class="pa-panel__body pa-panel__body--flush"><?php if ($rows === []) : ?><div class="pa-empty"><?php echo Text::_('COM_PUNGAANALYTICS_NO_DATA'); ?></div><?php else : ?><table class="table pa-table mb-0" id="pa-table-<?php echo $escape($tableKey); ?>"><thead><tr><?php if ($tableKey === 'automationnetworks') : ?><?php echo $sortableHeading($tableKey, 'asn', Text::_('COM_PUNGAANALYTICS_ASN'), 'asc'); ?><?php echo $sortableHeading($tableKey, 'organization', Text::_('COM_PUNGAANALYTICS_TABLE_NETWORK'), 'asc'); ?><?php echo $sortableHeading($tableKey, 'automated_visits', Text::_('COM_PUNGAANALYTICS_TABLE_AUTOMATED_VISITORS'), 'desc', 'text-end'); ?><?php echo $sortableHeading($tableKey, 'automated_pageviews', Text::_('COM_PUNGAANALYTICS_TABLE_AUTOMATED'), 'desc', 'text-end'); ?><?php else : ?><?php echo $sortableHeading($tableKey, 'label', Text::_('COM_PUNGAANALYTICS_CSV_LABEL'), 'asc'); ?><?php echo $sortableHeading($tableKey, 'visitors', Text::_('COM_PUNGAANALYTICS_TABLE_AUTOMATED_VISITORS'), 'desc', 'text-end'); ?><?php echo $sortableHeading($tableKey, 'pageviews', Text::_('COM_PUNGAANALYTICS_TABLE_AUTOMATED'), 'desc', 'text-end'); ?><?php endif; ?></tr></thead><tbody>
-				<?php foreach ($rows as $row) : ?><tr><?php if ($tableKey === 'automationnetworks') : ?><td>AS<?php echo (int) $row->asn_number; ?></td><td class="text-break"><?php echo $escape($row->organization ?: Text::_('COM_PUNGAANALYTICS_UNKNOWN')); ?></td><td class="text-end"><?php echo $number($row->automated_visits); ?></td><td class="text-end pa-count"><?php echo $number($row->automated_pageviews); ?></td><?php else : ?><?php $automationLabel = $tableKey === 'automationcountries' ? $countryName((string) $row->label) : ($tableKey === 'automationreasons' ? $automationSignalLabel((string) $row->label) : (string) $row->label); ?><td class="text-break"><?php echo $escape($automationLabel); ?></td><td class="text-end"><?php echo $number($row->visitors); ?></td><td class="text-end pa-count"><?php echo $number($row->pageviews); ?></td><?php endif; ?></tr><?php endforeach; ?></tbody></table><?php endif; ?></div></section><?php endforeach; ?></div>
+				<?php foreach ($rows as $row) : ?><tr><?php if ($tableKey === 'automationnetworks') : ?><td>AS<?php echo (int) $row->asn_number; ?></td><td class="text-break"><?php echo $escape($row->organization ?: Text::_('COM_PUNGAANALYTICS_UNKNOWN')); ?><div class="small text-muted"><?php echo Text::sprintf('COM_PUNGAANALYTICS_NETWORK_EVIDENCE', $number($row->human_pageviews), $number($row->positive_pageviews)); ?></div><?php echo SentinelIntegration::action('asn', (string) $row->asn_number); ?></td><td class="text-end"><?php echo $number($row->automated_visits); ?></td><td class="text-end pa-count"><?php echo $number($row->automated_pageviews); ?></td><?php else : ?><?php $automationLabel = $tableKey === 'automationcountries' ? $countryName((string) $row->label) : ($tableKey === 'automationreasons' ? $automationSignalLabel((string) $row->label) : (string) $row->label); ?><td class="text-break"><?php echo $escape($automationLabel); ?></td><td class="text-end"><?php echo $number($row->visitors); ?></td><td class="text-end pa-count"><?php echo $number($row->pageviews); ?></td><?php endif; ?></tr><?php endforeach; ?></tbody></table><?php endif; ?></div></section><?php endforeach; ?></div>
 				<section class="pa-panel pa-panel--wide mt-3">
-					<header class="pa-panel__header"><h3><?php echo Text::_('COM_PUNGAANALYTICS_HUMAN_OUTLIERS'); ?></h3><a class="pa-view-all" href="<?php echo $reportUrl('humanoutliers'); ?>"><?php echo Text::_('COM_PUNGAANALYTICS_VIEW_ALL'); ?></a></header>
-					<p class="pa-panel-note"><?php echo Text::_('COM_PUNGAANALYTICS_HUMAN_OUTLIERS_NOTE'); ?></p>
+					<header class="pa-panel__header">
+						<h3><?php echo Text::_('COM_PUNGAANALYTICS_SESSION_EVIDENCE'); ?></h3>
+						<div class="d-flex flex-wrap gap-3"><a class="pa-view-all" href="<?php echo $reportUrl('humanoutliers'); ?>"><?php echo Text::_('COM_PUNGAANALYTICS_HUMAN_OUTLIERS'); ?></a><a class="pa-view-all" href="<?php echo $reportUrl('sessionevidence'); ?>"><?php echo Text::_('COM_PUNGAANALYTICS_VIEW_ALL'); ?></a></div>
+					</header>
 					<div class="pa-panel__body pa-panel__body--flush">
-					<?php if ($humanOutlierRows === []) : ?><div class="pa-empty"><?php echo Text::_('COM_PUNGAANALYTICS_NO_DATA'); ?></div><?php else : ?>
-					<table class="table pa-table mb-0"><thead><tr>
-						<th><?php echo Text::_('COM_PUNGAANALYTICS_DATE'); ?></th><th class="text-end"><?php echo Text::_('COM_PUNGAANALYTICS_PAGEVIEWS'); ?></th><th class="text-end"><?php echo Text::_('COM_PUNGAANALYTICS_UNIQUE_PATHS'); ?></th><th class="text-end"><?php echo Text::_('COM_PUNGAANALYTICS_ENGAGEMENT_EVENTS'); ?></th><th><?php echo Text::_('COM_PUNGAANALYTICS_TABLE_NETWORK'); ?></th><th class="text-end"><?php echo Text::_('COM_PUNGAANALYTICS_AUTOMATION_SCORE'); ?></th><th><?php echo Text::_('COM_PUNGAANALYTICS_AUTOMATION_SIGNALS'); ?></th>
-					</tr></thead><tbody>
-					<?php foreach ($humanOutlierRows as $row) : ?><tr><td><?php echo $escape($row->visit_date); ?></td><td class="text-end"><?php echo $number($row->pageviews); ?></td><td class="text-end"><?php echo $number($row->unique_paths); ?></td><td class="text-end"><?php echo $number($row->engagement_events); ?></td><td class="text-break"><?php echo (int) $row->asn_number > 0 ? 'AS' . (int) $row->asn_number . ($row->organization !== '' ? ' — ' . $escape($row->organization) : '') : '—'; ?></td><td class="text-end"><?php echo (int) $row->automation_score; ?></td><td class="text-break"><?php echo $escape($automationSignalLabel((string) $row->automation_reason)); ?></td></tr><?php endforeach; ?>
-					</tbody></table><?php endif; ?>
+						<?php
+						$evidenceRows = $sessionEvidenceRows;
+						$evidenceHeading = static fn(string $field, string $label, string $direction, string $class = ''): string =>
+							'<th scope="col" class="' . $escape($class) . '">' . $escape($label) . '</th>';
+						require __DIR__ . '/sessionevidence.php';
+						?>
 					</div>
 				</section>
 				<p class="small text-muted mt-3"><?php echo Text::_('COM_PUNGAANALYTICS_AUTOMATION_ARCHIVE_NOTE'); ?></p></div><?php endif; ?>
-				<?php if ($activeQualityView === 'bots') : ?><div class="pa-dashboard-tab"><section class="pa-panel pa-panel--wide"><header class="pa-panel__header"><h3><?php echo Text::_('COM_PUNGAANALYTICS_BOT_NAMES'); ?></h3><a class="pa-view-all" href="<?php echo $reportUrl('bots'); ?>"><?php echo Text::_('COM_PUNGAANALYTICS_VIEW_ALL'); ?></a></header><div class="pa-panel__body pa-panel__body--flush"><?php $knownBotRows = $sortDashboardRows($this->data['bots'], 'bots'); ?><?php if ($knownBotRows === []) : ?><div class="pa-empty"><?php echo Text::_('COM_PUNGAANALYTICS_NO_DATA'); ?></div><?php else : ?><table class="table pa-table mb-0" id="pa-table-bots"><thead><tr><?php echo $sortableHeading('bots', 'label', Text::_('COM_PUNGAANALYTICS_TABLE_BOT'), 'asc'); ?><?php echo $sortableHeading('bots', 'count', Text::_('COM_PUNGAANALYTICS_CSV_COUNT'), 'desc', 'text-end'); ?></tr></thead><tbody><?php foreach ($knownBotRows as $row) : ?><tr><td><?php echo $escape($row->label); ?> <a class="pa-history-link" href="<?php echo $historyUrl('bot', (string) $row->label); ?>"><span class="icon-chart"></span></a></td><td class="text-end pa-count"><?php echo $number($row->count); ?></td></tr><?php endforeach; ?></tbody></table><?php endif; ?></div></section></div><?php endif; ?>
+				<?php if ($activeQualityView === 'bots') : ?><div class="pa-dashboard-tab"><section class="pa-panel pa-panel--wide"><header class="pa-panel__header"><h3><?php echo Text::_('COM_PUNGAANALYTICS_BOT_NAMES'); ?></h3><a class="pa-view-all" href="<?php echo $reportUrl('bots'); ?>"><?php echo Text::_('COM_PUNGAANALYTICS_VIEW_ALL'); ?></a></header><div class="pa-panel__body pa-panel__body--flush"><?php $knownBotRows = $sortDashboardRows($this->data['bots'], 'bots'); ?><?php if ($knownBotRows === []) : ?><div class="pa-empty"><?php echo Text::_('COM_PUNGAANALYTICS_NO_DATA'); ?></div><?php else : ?><table class="table pa-table mb-0" id="pa-table-bots"><thead><tr><?php echo $sortableHeading('bots', 'label', Text::_('COM_PUNGAANALYTICS_TABLE_BOT'), 'asc'); ?><?php echo $sortableHeading('bots', 'count', Text::_('COM_PUNGAANALYTICS_CSV_COUNT'), 'desc', 'text-end'); ?></tr></thead><tbody><?php foreach ($knownBotRows as $row) : ?><tr><td><?php echo $escape($row->label); ?> <a class="pa-history-link" href="<?php echo $historyUrl('bot', (string) $row->label); ?>"><span class="icon-chart"></span></a><?php echo SentinelIntegration::action('bot', (string) $row->label); ?></td><td class="text-end pa-count"><?php echo $number($row->count); ?></td></tr><?php endforeach; ?></tbody></table><?php endif; ?></div></section></div><?php endif; ?>
 				</div><?php endif; ?>
 
 				<?php if ($activeDashboardView === 'logins') : ?>
