@@ -17,6 +17,7 @@ Punga Analytics is a small, self-hosted statistics package for Joomla 6. It prov
 - [Login Activity](#login-activity)
 - [Country detection](#country-detection)
 - [Network / ASN detection](#network--asn-detection)
+- [Scheduled database updates](#scheduled-database-updates)
 - [Traffic-quality classification](#traffic-quality-classification)
 - [Dashboard](#dashboard)
 - [Administrator dashboard module](#administrator-dashboard-module)
@@ -33,6 +34,7 @@ Punga Analytics is a small, self-hosted statistics package for Joomla 6. It prov
 ## Package contents
 
 - `com_pungaanalytics` — Administrator dashboard, configuration, database schema, and local country/ASN database maintenance
+- `plg_task_pungaanalytics` — Optional Joomla Scheduled Tasks for automatic country and ASN database updates
 - `mod_pungaanalytics` — Compact statistics overview for the Joomla administrator Home Dashboard
 - `plg_system_pungaanalytics` — Frontend page-view collector and custom-event listener
 
@@ -259,18 +261,18 @@ presentation. The fields have these meanings:
 | Display title | Label used in overview totals, trend series, and time columns |
 | Required source component | Optional `component` allowlist value, for example `com_audioarchive` |
 | Record this event | Accept or reject new events with this identifier |
-| Show overview total | Add a metric to the Overview card |
+| Show overview total | Add a metric to the Dashboard card |
 | Show in activity trend | Add a series and table column to Activity over time |
 | Show in hour and weekday reports | Add a column to both time-distribution tables and their full reports/CSV files |
 | Show item ranking | Add an Engagement card table plus a sortable full report and CSV |
 | Ranking card title | Dashboard heading, for example `Most played clips` |
 | Full report title | Heading used on the event’s full-report page |
 | Chart color | Color of the event’s activity-series bars |
-| Summary icon | Joomla icon shown with its Overview metric |
+| Summary icon | Joomla icon shown with its Dashboard metric |
 
 For Audio Archive, a useful configuration is:
 
-| Event identifier | Display title | Component | Overview | Trend | Time | Ranking | Ranking title |
+| Event identifier | Display title | Component | Dashboard | Trend | Time | Ranking | Ranking title |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `audio.play` | Audio plays | `com_audioarchive` | Yes | Yes | Yes | Yes | Most played clips |
 | `audio.download` | Audio downloads | `com_audioarchive` | Yes | Yes | Yes | Yes | Most downloaded clips |
@@ -380,7 +382,7 @@ cache/com_pungaanalytics/
 
 It is recommended to do this right after installing Punga Analytics.
 
-Visitor IP addresses never leave the server. Only the administrator-triggered database download contacts DB-IP.
+Visitor IP addresses never leave the server. Only the manual or scheduled database update contacts DB-IP.
 
 IPv4-mapped IPv6 addresses are normalised before lookup. When the web server
 reports a private or reserved reverse-proxy address in `REMOTE_ADDR`, Punga
@@ -449,6 +451,34 @@ report.
 Networks includes sortable 404 counts for each traffic class, total 404s, and the percentage of measured pageviews returning 404. Retained events immediately contribute their HTTP status. New archive rows preserve counts and measured pageviews. Earlier network summaries contain no status breakdown. The CSV's **Views with status coverage** column gives the exact denominator. A dash indicates no measured views.
 
 
+## Scheduled database updates
+
+Version 0.15.1 includes the optional **Task - Punga Analytics** plugin. Enable
+it under **System → Manage → Plugins**. Then open **System → Manage → Scheduled
+Tasks**, click **New**, and create either or both task types:
+
+- **Punga Analytics: Update country database**
+- **Punga Analytics: Update ASN database**
+
+Choose a weekly schedule, preferably during low traffic, and ensure Joomla's
+scheduler runner is configured. For reliable execution on a busy installation,
+use the server-side scheduler runner/cron. No task instances are automatically
+created. A successful scheduled run skips downloading if a usable database for
+the current month is already installed. If the current release is unavailable,
+the existing download fallback can use an older release, but will not downgrade
+a usable newer database. The scheduler records update results and errors.
+
+Manual updates remain available on **Punga Analytics → System**, which also
+shows each installed release, its age in calendar months and the last successful
+installation timestamp. Manual and scheduled writers share per-database locks;
+downloads are checked for gzip integrity, compiled to temporary files, and staged
+before the active files are replaced. Replacement failures attempt to restore the
+previous files. Individual file renames are atomic, but the complete multi-file
+publication is not crash-atomic. Allow enough disk space for the download,
+compiled files and temporary backups.
+
+Updating the databases does not rewrite historical country or ASN assignments.
+
 ## Traffic-quality classification
 
 Punga Analytics 0.15.0 distinguishes detected bots, suspected automation, probable human activity and inconclusive non-suspected traffic. Normal human statistics include both probable-human and inconclusive non-suspected events, not verified people.
@@ -463,12 +493,12 @@ After installing or adjusting weights, use **System → Reclassify retained traf
 
 ## Dashboard
 
-Overview displays live summary counters. Select **Show highlights** to calculate the ranking cards for the current date range.
+The Dashboard displays live summary counters and automatically loads the ranking highlights for the selected date range using the existing daily ranking cache.
 
 Administrator maintenance actions and child-tab/range state are wired independently of the former top-level tab widget as of 0.11.4.
 
 
-The administrator component uses Joomla sidebar entries for **Overview**, **Traffic**, **Content & Engagement**, **Audience**, **Traffic Quality**, **Login Activity**, and **System**. Related secondary reports remain grouped as child tabs within those pages. The selected reporting range is remembered when moving between these sidebar pages.
+The administrator component uses Joomla sidebar entries for **Dashboard**, **Traffic**, **Content & Engagement**, **Audience**, **Traffic Quality**, **Login Activity**, and **System**. Related secondary reports remain grouped as child tabs within those pages. The selected reporting range is remembered when moving between these sidebar pages.
 
 The administrator dashboard includes:
 
@@ -501,7 +531,7 @@ The administrator dashboard includes:
 - System-tab actions for updating country/ASN databases, reclassifying retained traffic, archiving expired raw data, and permanently resetting all collected statistics
 
 The main administrator navigation is organised by question rather than storage
-dimension. **Overview**, **Traffic**, **Content & Engagement**, **Audience**,
+dimension. **Dashboard**, **Traffic**, **Content & Engagement**, **Audience**,
 **Traffic Quality**, **Login Activity**, and **System** are Joomla sidebar entries rather than one
 large page of top-level tabs. Traffic contains Activity, Sessions, and
 Acquisition; Content & Engagement contains Pages & 404s, configured engagement
@@ -538,7 +568,7 @@ Yesterday, Last 24 hours, the normal multi-day ranges, and all time. Its custom-
 checkbox selection, suspected-automation total, bot total, top-pages list, and top-pages limit can be
 changed independently for every module instance. Existing module instances
 initially retain the former selection of events enabled for the component
-Overview; saving an explicit checkbox selection replaces that compatibility
+Dashboard; saving an explicit checkbox selection replaces that compatibility
 fallback. The package creates and publishes one instance in the administrator
 `cpanel` position when no Punga Analytics module exists yet.
 
@@ -667,4 +697,10 @@ Configure event weights deliberately and inspect both raw and effective automati
 
 ## Punga Sentinel integration
 
-Optional; see [integration documentation](docs/SENTINEL.md).
+Punga Analytics works without Punga Sentinel. If the optional Sentinel component is installed and enabled, authorized administrators gain:
+
+- **Dashboard:** protection mode, blocked and would-block request counts, distinct affected ASNs and bot signatures, hourly/daily protection activity (monthly for long all-time ranges), top blocked bots and networks, and rule-type breakdown. The summary follows the selected date range and uses a short cache.
+- **Traffic Quality:** Sentinel denial totals and the top 20 grouped denial records, plus **Block bot** shortcuts and **Review network rule** shortcuts on suspected-automation network rows and corresponding full reports. Network review links include mixed-traffic evidence; they do not recommend automatically blocking everyone on a network.
+- **Traffic → Acquisition:** **Block referrer** links beside valid referring hostnames in Referrers and Referrer pages, including their full reports and referrer history. Requires Sentinel 0.1.7 or a compatible version that supports referrer validation. The links prefill exact-domain rules, never wildcard or URL-prefix rules.
+
+Statistics require Sentinel `core.manage`; policy shortcuts require `core.admin`. All rule shortcuts open a prefilled Sentinel form for review and explicit saving; Analytics never creates or modifies policies. Sentinel counts HTTP requests independently of Analytics page views, visits, sessions and engagement. See [integration documentation](docs/SENTINEL.md) for rule scope, ACL, compatibility and counter limitations.

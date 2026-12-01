@@ -24,8 +24,6 @@ final class HtmlView extends BaseHtmlView
 	/** @var array<string,string> Resolved report navigation. */
 	public array $navigation = [];
 
-	/** @var bool Whether the administrator requested the optional Overview rankings. */
-	public bool $showHighlights = false;
 	/** @var array<string, mixed> */
 	public array $data = [];
 
@@ -106,12 +104,31 @@ final class HtmlView extends BaseHtmlView
 		$rankingDefinitions = array_filter($definitions, static fn(array $definition): bool => (bool) $definition['show_ranking']);
 		$rankingTableKeys = array_column($rankingDefinitions, 'table_key');
 		$allowedSortTables = array_merge($allowedSortTables, $rankingTableKeys);
-		$requestedSortTable = strtolower($app->input->getCmd('sort_table', ''));
+		$requestedView = strtolower($app->input->getCmd('dashboardview', 'overview'));
+		$sortStateKey = 'com_pungaanalytics.dashboard.sort.' . $requestedView;
+		$hasSortRequest = $app->input->getCmd('sort_table', '') !== '';
+		$hasChildRequest = in_array($requestedView, ['traffic', 'content', 'audience', 'quality'], true)
+			&& $app->input->getCmd($requestedView . 'view', '') !== '';
+		$storedSort = [];
+		if (!$hasSortRequest && !$hasChildRequest && in_array($requestedView, ['overview', 'traffic', 'content', 'audience', 'quality'], true))
+		{
+			$storedSort = (array) $app->getUserState($sortStateKey, []);
+			$storedChild = (string) $app->getUserState('com_pungaanalytics.dashboard.' . $requestedView . 'view', '');
+			if (($storedSort['child'] ?? '') !== $storedChild)
+			{
+				$storedSort = [];
+			}
+		}
+		if ($hasChildRequest && !$hasSortRequest)
+		{
+			$app->setUserState($sortStateKey, []);
+		}
+		$requestedSortTable = strtolower($app->input->getCmd('sort_table', (string) ($storedSort['table'] ?? '')));
 		$this->sortTable = \in_array($requestedSortTable, $allowedSortTables, true)
 			? $requestedSortTable
 			: '';
-		$this->sort = strtolower($app->input->getCmd('sort', ''));
-		$requestedDirection = strtolower($app->input->getCmd('direction', ''));
+		$this->sort = strtolower($app->input->getCmd('sort', (string) ($storedSort['field'] ?? '')));
+		$requestedDirection = strtolower($app->input->getCmd('direction', (string) ($storedSort['direction'] ?? '')));
 		$this->direction = \in_array($requestedDirection, ['asc', 'desc'], true)
 			? $requestedDirection
 			: '';
@@ -204,6 +221,16 @@ final class HtmlView extends BaseHtmlView
 		$app->setUserState('com_pungaanalytics.dashboard.qualityview', $activeQualityView);
 		$this->navigation = compact('activeDashboardView', 'activeTrafficView', 'activeContentView', 'activeAudienceView', 'activeQualityView');
 		$child = $this->navigation['active' . ucfirst($activeDashboardView) . 'View'] ?? '';
+		// Store sorting outside the URL so Atum recognises the active submenu after a sort.
+		if ($hasSortRequest && $this->sortTable !== '')
+		{
+			$app->setUserState('com_pungaanalytics.dashboard.sort.' . $activeDashboardView, [
+				'table' => $this->sortTable, 'field' => $this->sort, 'direction' => $this->direction, 'child' => $child,
+			]);
+			$app->redirect(Route::_('index.php?option=com_pungaanalytics&dashboardview=' . $activeDashboardView, false)
+				. '#pa-table-' . rawurlencode($this->sortTable));
+			return;
+		}
 		// After storing the selected child and date range, use Joomla's exact sidebar URL.
 		if (in_array($activeDashboardView, ['traffic', 'content', 'audience', 'quality'], true)
 			&& $app->input->getCmd($activeDashboardView . 'view', '') !== ''
@@ -213,9 +240,8 @@ final class HtmlView extends BaseHtmlView
 			return;
 		}
 
-		$this->showHighlights = $activeDashboardView === 'overview' && $app->input->post->getInt('highlights', 0) === 1;
 		$this->data = $model->getDashboardData($this->range, $this->activityTableRows, $activeDashboardView, $child,
-			$this->sortTable === 'networks' ? ['sort' => $this->sort, 'direction' => $this->direction] : [], $this->showHighlights);
+			$this->sortTable === 'networks' ? ['sort' => $this->sort, 'direction' => $this->direction] : []);
 		$this->countryStatus = (new CountryDatabaseService())->getStatus();
 		$this->asnStatus = (new AsnDatabaseService())->getStatus();
 		$this->version = $model->getInstalledVersion();
@@ -223,9 +249,9 @@ final class HtmlView extends BaseHtmlView
 		$document = $app->getDocument();
 		$webAssetManager = $document->getWebAssetManager();
 		$webAssetManager->registerAndUseStyle(
-			'com_pungaanalytics.admin.0.15.0',
-			'com_pungaanalytics/admin-0.15.0.css',
-			['version' => '0.15.0']
+			'com_pungaanalytics.admin.0.15.2',
+			'com_pungaanalytics/admin-0.15.2.css',
+			['version' => '0.15.2']
 		);
 		$webAssetManager->registerAndUseScript(
 			'com_pungaanalytics.dashboard.0.13.0',

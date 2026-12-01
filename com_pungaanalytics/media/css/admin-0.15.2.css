@@ -1273,3 +1273,98 @@
 	line-height: 1.5;
 	color: var(--pa-text-muted);
 }
+
+/* Keep a sort indicator with the final word even in narrow table columns. */
+.pa-sort-tail
+{
+    white-space: nowrap;
+}
+.pa-sort-indicator
+{
+    margin-inline-start: 0.28rem;
+    margin-left: 0;
+}
+.pa-sentinel-status
+{
+    display: flex;
+    align-items: center;
+    gap: .45rem;
+}
+.pa-sentinel-info
+{
+    position: relative;
+}
+.pa-sentinel-info summary
+{
+    cursor: pointer;
+    list-style: none;
+    padding: .3rem;
+}
+.pa-sentinel-info summary::-webkit-details-marker
+{
+    display: none;
+}
+.pa-sentinel-info__text
+{
+    position: absolute;
+    inset-inline-end: 0;
+    top: 100%;
+    z-index: 3;
+    width: min(22rem, 70vw);
+    padding: .7rem;
+    font-size: .82rem;
+    background: var(--pa-surface);
+    border: 1px solid var(--pa-border);
+    border-radius: .4rem;
+    box-shadow: 0 .2rem .8rem rgb(0 0 0 / 15%);
+}
+.pa-sentinel-ranking
+{
+    display: grid;
+    gap: .8rem;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.pa-sentinel-ranking__label
+{
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: .8rem;
+    font-size: .87rem;
+}
+.pa-sentinel-ranking__label strong
+{
+    flex: none;
+    font-variant-numeric: tabular-nums;
+}
+.pa-sentinel-ranking__meter
+{
+    width: 100%;
+    height: .6rem;
+}
+.pa-sentinel-chart__svg
+{
+    display: block;
+    width: 100%;
+    min-width: 34rem;
+    height: auto;
+}
+.pa-sentinel-swatch
+{
+    display: inline-block;
+    width: .65rem;
+    height: .65rem;
+    border-radius: .12rem;
+}
+.pa-sentinel-blocked
+{
+    fill: #36866a;
+    background-color: #36866a;
+}
+.pa-sentinel-would_block
+{
+    fill: #d5a047;
+    background-color: #d5a047;
+}

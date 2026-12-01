@@ -2,9 +2,9 @@
 <extension type="package" method="upgrade">
 	<name>PKG_PUNGAANALYTICS</name>
 	<packagename>pungaanalytics</packagename>
-	<version>0.15.0</version>
+	<version>0.15.2</version>
 	<targetplatform name="joomla" version="6.*" />
-	<creationDate>2026-11-30</creationDate>
+	<creationDate>2026-12-01</creationDate>
 	<author>Punga</author>
 	<copyright>Copyright (C) 2026 Punga</copyright>
 	<license>GNU General Public License version 2 or later</license>
@@ -15,6 +15,7 @@
 		<file type="component" id="com_pungaanalytics">com_pungaanalytics.zip</file>
 		<file type="module" id="mod_pungaanalytics" client="administrator">mod_pungaanalytics.zip</file>
 		<file type="plugin" id="pungaanalytics" group="system">plg_system_pungaanalytics.zip</file>
+		<file type="plugin" id="pungaanalytics" group="task">plg_task_pungaanalytics.zip</file>
 	</files>
 	<languages folder="language">
 		<language tag="en-GB">en-GB/pkg_pungaanalytics.ini</language>

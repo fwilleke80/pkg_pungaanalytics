@@ -8,7 +8,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-VERSION = "0.15.0"
+VERSION = "0.15.2"
 ROOT = Path(__file__).resolve().parent
 OUTPUT = ROOT / f"pkg_pungaanalytics-v{VERSION}.zip"
 
@@ -16,6 +16,7 @@ EXTENSIONS: dict[str, str] = {
     "com_pungaanalytics": "com_pungaanalytics.zip",
     "mod_pungaanalytics": "mod_pungaanalytics.zip",
     "plg_system_pungaanalytics": "plg_system_pungaanalytics.zip",
+    "plg_task_pungaanalytics": "plg_task_pungaanalytics.zip",
 }
 
 

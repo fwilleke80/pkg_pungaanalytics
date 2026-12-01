@@ -300,6 +300,10 @@ $sortHeading = static function (
 			. ($currentDirection === 'desc' ? '▼' : '▲')
 			. '</span>'
 		: '';
+	// Wrap the final word and its sort indicator together, not the entire long heading.
+	$labelParts = preg_split('/\s+(?=\S+$)/u', trim($label), 2);
+	$labelMarkup = count($labelParts) === 2 ? $escape($labelParts[0]) . ' ' : '';
+	$labelMarkup .= '<span class="pa-sort-tail">' . $escape($labelParts[count($labelParts) - 1]) . $indicator . '</span>';
 	$classAttribute = $className === '' ? '' : ' class="' . $escape($className) . '"';
 	$url = Route::_(
 		'index.php?option=com_pungaanalytics&view=report&report=' . rawurlencode($report)
@@ -314,7 +318,7 @@ $sortHeading = static function (
 	return '<th scope="col"' . $classAttribute . $ariaAttribute
 		. '><a class="pa-sort-link" href="' . $escape($url)
 		. '" title="' . $escape(Text::sprintf('COM_PUNGAANALYTICS_SORT_BY', $label)) . '">'
-		. $escape($label) . $indicator . '</a></th>';
+		. $labelMarkup . '</a></th>';
 };
 ?>
 <form action="<?php echo Route::_('index.php'); ?>" method="get" id="adminForm" name="adminForm">
@@ -385,7 +389,7 @@ $sortHeading = static function (
 
 	<section class="pa-panel">
 			<header class="pa-panel__header">
-				<h3><?php echo $escape($displayTitle); ?></h3>
+				<h3><?php echo $escape($displayTitle); ?><?php if ($kind === 'history' && ($history['dimension'] ?? '') === 'referrer') : echo SentinelIntegration::referrerAction((string) ($history['value'] ?? '')); endif; ?></h3>
 				<span class="pa-panel__meta"><?php echo Text::sprintf('COM_PUNGAANALYTICS_REPORT_ROWS', (int) $this->data['total']); ?></span>
 			</header>
 			<?php if ($kind === 'hour') : ?>
@@ -631,7 +635,7 @@ $sortHeading = static function (
 			<?php elseif ($kind === 'referrerdetail') : ?>
 				<table class="table pa-table mb-0">
 					<thead><tr><?php echo $sortHeading('label', Text::_('COM_PUNGAANALYTICS_REFERRER_PAGE'), 'asc'); ?><?php echo $sortHeading('count', Text::_('COM_PUNGAANALYTICS_CSV_COUNT'), 'desc', 'text-end'); ?></tr></thead>
-					<tbody><?php foreach ($this->data['rows'] as $row) : ?><tr><td class="text-break"><a href="<?php echo $escape('https://' . ltrim((string) $row->label, '/')); ?>" target="_blank" rel="noopener noreferrer"><?php echo $escape($row->label); ?></a></td><td class="text-end pa-count"><?php echo $number($row->count); ?></td></tr><?php endforeach; ?></tbody>
+					<tbody><?php foreach ($this->data['rows'] as $row) : ?><tr><td class="text-break"><a href="<?php echo $escape('https://' . ltrim((string) $row->label, '/')); ?>" target="_blank" rel="noopener noreferrer"><?php echo $escape($row->label); ?></a><?php echo SentinelIntegration::referrerAction((string) $row->label, true); ?></td><td class="text-end pa-count"><?php echo $number($row->count); ?></td></tr><?php endforeach; ?></tbody>
 				</table>
 				<p class="pa-panel-note"><?php echo Text::_('COM_PUNGAANALYTICS_REFERRER_PAGES_NOTE'); ?></p>
 			<?php elseif ($kind === 'sessionevidence') : ?>
@@ -812,7 +816,7 @@ $sortHeading = static function (
 									<?php else : ?>
 										<?php echo $escape($row->label); ?>
 									<?php endif; ?>
-									<?php if ($report === 'bots') : ?><?php echo SentinelIntegration::action('bot', (string) $row->label); ?><?php endif; ?>
+									<?php if ($report === 'bots') : echo SentinelIntegration::action('bot', (string) $row->label); elseif ($report === 'referrers') : echo SentinelIntegration::referrerAction((string) $row->label); endif; ?>
 									<?php if (isset($historyDimensionByReport[$report])) : ?>
 										<a class="pa-history-link"
 											href="<?php echo Route::_(

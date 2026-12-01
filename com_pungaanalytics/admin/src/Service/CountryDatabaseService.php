@@ -20,9 +20,32 @@ final class CountryDatabaseService
 	/**
 	 * Downloads and compiles the current country database.
 	 *
+	 * @param bool $skipCurrent Skip a healthy database from the current release month.
 	 * @return array{ipv4_count:int, ipv6_count:int, release:string}
 	 */
-	public function update(): array
+	public function update(bool $skipCurrent = false): array
+	{
+		return DatabaseUpdateFiles::locked($this->getStorageDirectory(), 'country', function () use ($skipCurrent): array
+		{
+			if ($skipCurrent)
+			{
+				$status = $this->getStatus();
+				if (($status['files_ready'] ?? false) && ($status['release'] ?? '') === gmdate('Y-m'))
+				{
+					return $status + ['skipped' => true];
+				}
+			}
+
+			return $this->performUpdate();
+		});
+	}
+
+	/**
+	 * Downloads, validates and activates a new database while holding the writer lock.
+	 *
+	 * @return array Update result.
+	 */
+	private function performUpdate(): array
 	{
 		@set_time_limit(300);
 
@@ -41,14 +64,17 @@ final class CountryDatabaseService
 		[$downloadPath, $sourceUrl, $release] = $this->downloadCurrentRelease($directory);
 		$ipv4Temp = $directory . '/country-ipv4.bin.tmp';
 		$ipv6Temp = $directory . '/country-ipv6.bin.tmp';
+		$metadataTemp = $directory . '/metadata.json.tmp';
 
 		try
 		{
+			$installed = $this->getStatus();
+			if (($installed['files_ready'] ?? false) && strcmp((string) ($installed['release'] ?? ''), $release) > 0)
+			{
+				throw new \RuntimeException('The downloaded release is older than the installed database.');
+			}
 			$result = $this->compile($downloadPath, $ipv4Temp, $ipv6Temp);
-			$this->activateFile($ipv4Temp, $directory . '/country-ipv4.bin');
-			$this->activateFile($ipv6Temp, $directory . '/country-ipv6.bin');
-			@unlink($directory . '/de-ipv4.bin');
-			@unlink($directory . '/de-ipv6.bin');
+
 
 			$metadata = [
 				'updated_at' => gmdate('c'),
@@ -58,16 +84,21 @@ final class CountryDatabaseService
 				'source' => $sourceUrl,
 				'provider' => 'DB-IP Lite',
 			];
-			$this->writeAtomically(
-				$directory . '/metadata.json',
-				json_encode($metadata, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) ?: '{}'
-			);
+			DatabaseUpdateFiles::stageMetadata($metadataTemp, $metadata);
+			DatabaseUpdateFiles::publish([
+				$directory . '/country-ipv4.bin' => $ipv4Temp,
+				$directory . '/country-ipv6.bin' => $ipv6Temp,
+				$directory . '/metadata.json' => $metadataTemp,
+			]);
+			@unlink($directory . '/de-ipv4.bin');
+			@unlink($directory . '/de-ipv6.bin');
 		}
 		finally
 		{
 			@unlink($downloadPath);
 			@unlink($ipv4Temp);
 			@unlink($ipv6Temp);
+			@unlink($metadataTemp);
 		}
 
 		return [
@@ -155,6 +186,7 @@ final class CountryDatabaseService
 			try
 			{
 				$this->downloadToFile($url, $destination);
+				DatabaseUpdateFiles::validateGzip($destination);
 
 				return [$destination, $url, $release];
 			}
@@ -208,7 +240,7 @@ final class CountryDatabaseService
 			@unlink($destination);
 		}
 
-		$response = HttpFactory::getHttp()->get($url, ['User-Agent' => 'Joomla Punga Analytics/0.13.0'], 90);
+		$response = HttpFactory::getHttp()->get($url, ['User-Agent' => 'Joomla Punga Analytics/0.15.1'], 90);
 
 		if ($response->code < 200 || $response->code >= 300)
 		{
@@ -340,59 +372,6 @@ final class CountryDatabaseService
 		}
 
 		return $counts;
-	}
-
-	/**
-	 * Activates a completed temporary file.
-	 *
-	 * @param string $temporary  Temporary path.
-	 * @param string $destination Destination path.
-	 *
-	 * @return void
-	 */
-	private function activateFile(string $temporary, string $destination): void
-	{
-		if (!is_file($temporary) || filesize($temporary) === 0)
-		{
-			throw new \RuntimeException('A compiled country database file is missing or empty.');
-		}
-
-		if (@rename($temporary, $destination))
-		{
-			return;
-		}
-
-		if (is_file($destination) && !@unlink($destination))
-		{
-			throw new \RuntimeException('Could not replace ' . basename($destination) . '.');
-		}
-
-		if (!@rename($temporary, $destination))
-		{
-			throw new \RuntimeException('Could not activate ' . basename($destination) . '.');
-		}
-	}
-
-	/**
-	 * Writes a small file through a temporary replacement.
-	 *
-	 * @param string $path    Destination path.
-	 * @param string $content File content.
-	 *
-	 * @return void
-	 */
-	private function writeAtomically(string $path, string $content): void
-	{
-		$temp = $path . '.tmp';
-		$bytes = file_put_contents($temp, $content, LOCK_EX);
-
-		if ($bytes === false || $bytes !== strlen($content))
-		{
-			@unlink($temp);
-			throw new \RuntimeException('Could not write ' . basename($path) . '.');
-		}
-
-		$this->activateFile($temp, $path);
 	}
 
 	/**

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.15.2 — 2026-12-01
+
+- Preserve the Joomla administrator submenu when sorting dashboard tables; full reports sort in place with normal navigation as a fallback.
+- Keep sort indicators attached to the final word of table headings without forcing long labels onto a single line.
+- Expand the optional Punga Sentinel Dashboard summary with live protection status, aggregate counters, UTC activity chart, top blocked bots and networks, and rule-type breakdown; briefly cache the read-only summary.
+- Add exact-host Block referrer shortcuts for Sentinel 0.1.7+ in acquisition, full referrer/detail and referrer history reports; feature-detect validation and respect Sentinel ACL. Localize referrer denial reasons in English and German.
+- Document Sentinel integration, permissions, rule scope, counter overlap and limitations.
+
+## 0.15.1 — 2026-12-01
+
+- Add optional Joomla Scheduled Tasks for independent country and ASN updates, with current-release skipping and shared update routines.
+- Validate gzip integrity, serialize database writers, stage replacements and roll back ordinary publication failures. Show release age in System.
+- Rename Overview to Dashboard, automatically load cached highlights, and place the renamed Punga Sentinel panel at the bottom of the Dashboard.
+
 ## 0.15.0 — 2026-11-30
 
 - Infer automation classifications per cookieless session, retain raw/effective automation and human evidence scores, and re-evaluate earlier requests as meaningful interaction arrives.

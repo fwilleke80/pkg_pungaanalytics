@@ -95,13 +95,12 @@ final class StatisticsQueryService
 	 * @param int|string $range     Reporting range identifier.
 	 * @param string $section Selected dashboard page.
 	 * @param string $child Selected subview.
-	 * @param bool $showHighlights Load the optional Overview rankings.
 	 * @param array $networkSort Requested network ranking order.
 	 * @param int $tableRows Maximum activity and event rows on the dashboard, or zero for all.
 	 *
 	 * @return array<string, mixed>
 	 */
-	public function getDashboardData(int|string $range, int $tableRows, string $section = 'overview', string $child = '', array $networkSort = [], bool $showHighlights = false): array
+	public function getDashboardData(int|string $range, int $tableRows, string $section = 'overview', string $child = '', array $networkSort = []): array
 	{
 		[$from, $to] = $this->setReportingRange($range, $section === 'logins');
 		$granularity = $this->getTrendGranularity($from, $to);
@@ -109,7 +108,7 @@ final class StatisticsQueryService
 		$rankings = [];
 
 		$page = $child === '' ? $section : $section . '.' . $child;
-		$overviewHighlights = $page === 'overview' && $showHighlights;
+		$overviewHighlights = $page === 'overview';
 		if ($overviewHighlights || $page === 'content.engagement')
 		{
 			foreach ($this->getDefinitionsFor('show_ranking') as $definition)

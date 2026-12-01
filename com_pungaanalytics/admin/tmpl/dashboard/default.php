@@ -39,6 +39,22 @@ $duration = static function (mixed $seconds): string
 };
 $escape = static fn(mixed $value): string => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
 $siteTimezone = new \DateTimeZone((string) Factory::getApplication()->get('offset', 'UTC'));
+/** Format the age of a monthly database release, in calendar months. */
+$databaseAge = static function (string $release): string
+{
+	if (preg_match('/^\d{4}-(0[1-9]|1[0-2])$/D', $release) !== 1)
+	{
+		return Text::_('COM_PUNGAANALYTICS_UNKNOWN');
+	}
+
+	$now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+	$months = ((int) $now->format('Y') - (int) substr($release, 0, 4)) * 12
+		+ (int) $now->format('n') - (int) substr($release, 5, 2);
+
+	return $months < 0 ? Text::_('COM_PUNGAANALYTICS_UNKNOWN')
+		: Text::plural('COM_PUNGAANALYTICS_DATABASE_AGE_MONTHS', $months);
+};
+
 $formatUtcTimestamp = static function (mixed $value) use ($siteTimezone): string
 {
 	$value = trim((string) $value);
@@ -461,6 +477,10 @@ $sortableHeading = static function (
 			. ($currentDirection === 'desc' ? '▼' : '▲')
 			. '</span>'
 		: '';
+	// Wrap the final word and its sort indicator together, not the entire long heading.
+	$labelParts = preg_split('/\s+(?=\S+$)/u', trim($label), 2);
+	$labelMarkup = count($labelParts) === 2 ? $escape($labelParts[0]) . ' ' : '';
+	$labelMarkup .= '<span class="pa-sort-tail">' . $escape($labelParts[count($labelParts) - 1]) . $indicator . '</span>';
 	$classAttribute = $className === '' ? '' : ' class="' . $escape($className) . '"';
 	$tableView = match (true)
 	{
@@ -500,7 +520,7 @@ $sortableHeading = static function (
 	return '<th scope="col"' . $classAttribute . $ariaAttribute
 		. '><a href="' . $escape($url) . '" class="pa-sort-link"'
 		. ' title="' . $escape(Text::sprintf('COM_PUNGAANALYTICS_SORT_BY', $label)) . '">'
-		. $escape($label) . $indicator . '</a></th>';
+		. $labelMarkup . '</a></th>';
 };
 $summaryMetrics = [
 	[(int) ($summary->human_visits ?? 0), Text::_('COM_PUNGAANALYTICS_HUMAN_VISITS'), 'icon-users'],
@@ -723,13 +743,6 @@ foreach ($this->data['customEventRankings'] ?? [] as $ranking)
 	}
 }
 ?>
-<?php if ($activeDashboardView === 'overview' && !$this->showHighlights) : ?>
-<form action="<?php echo Route::_('index.php?option=com_pungaanalytics&dashboardview=overview'); ?>" method="post" id="paHighlightsForm">
-	<input type="hidden" name="highlights" value="1">
-	<input type="hidden" name="days" value="<?php echo $escape($selectedRange); ?>">
-	<?php echo HTMLHelper::_('form.token'); ?>
-</form>
-<?php endif; ?>
 <form action="<?php echo Route::_('index.php?option=com_pungaanalytics'); ?>" method="post" id="paRangeForm">
 	<input type="hidden" name="option" value="com_pungaanalytics">
 	<input type="hidden" name="task" value="dashboard.setRange">
@@ -789,7 +802,6 @@ foreach ($this->data['customEventRankings'] ?? [] as $ranking)
 
 			<div class="pa-dashboard-page">
 				<?php if ($activeDashboardView === 'overview') : ?>
-					<?php require __DIR__ . '/sentinel.php'; ?>
 				<div class="pa-dashboard-tab">
 					<section class="pa-summary-metrics" aria-label="<?php echo Text::_('COM_PUNGAANALYTICS_OVERVIEW'); ?>">
 						<?php foreach ($summaryMetrics as [$value, $label, $icon]) : ?>
@@ -799,9 +811,6 @@ foreach ($this->data['customEventRankings'] ?? [] as $ranking)
 							</article>
 						<?php endforeach; ?>
 					</section>
-					<?php if (!$this->showHighlights) : ?>
-					<button type="submit" class="btn btn-outline-secondary" form="paHighlightsForm"><?php echo Text::_('COM_PUNGAANALYTICS_SHOW_HIGHLIGHTS'); ?></button>
-					<?php else : ?>
 					<div class="pa-overview-highlights">
 						<a class="pa-highlight" href="<?php echo $dashboardBaseUrl('content', 'pages'); ?>">
 							<span class="pa-highlight__label"><?php echo Text::_('COM_PUNGAANALYTICS_TOP_PAGES'); ?></span>
@@ -826,7 +835,7 @@ foreach ($this->data['customEventRankings'] ?? [] as $ranking)
 							</a>
 						<?php endif; ?>
 					</div>
-					<?php endif; ?>
+					<?php require __DIR__ . '/sentinel.php'; ?>
 				</div>
 				<?php endif; ?>
 
@@ -1218,6 +1227,7 @@ foreach ($this->data['customEventRankings'] ?? [] as $ranking)
 													<tr>
 														<td class="text-break" data-sort-value="<?php echo $escape($rowLabel); ?>">
 															<?php echo $escape($rowLabel); ?>
+															<?php if ($report === 'referrers') : echo SentinelIntegration::referrerAction((string) $row->label); endif; ?>
 															<a class="pa-history-link"
 																href="<?php echo $historyUrl($historyDimension, (string) $row->label); ?>"
 																title="<?php echo $escape(Text::_('COM_PUNGAANALYTICS_VIEW_HISTORY')); ?>">
@@ -1254,7 +1264,7 @@ foreach ($this->data['customEventRankings'] ?? [] as $ranking)
 								<tbody>
 								<?php foreach ($referrerDetailRows as $row) : ?>
 									<tr>
-										<td class="text-break"><a href="<?php echo $escape('https://' . ltrim((string) $row->label, '/')); ?>" target="_blank" rel="noopener noreferrer"><?php echo $escape($row->label); ?></a></td>
+										<td class="text-break"><a href="<?php echo $escape('https://' . ltrim((string) $row->label, '/')); ?>" target="_blank" rel="noopener noreferrer"><?php echo $escape($row->label); ?></a><?php echo SentinelIntegration::referrerAction((string) $row->label, true); ?></td>
 										<td class="text-end pa-count"><?php echo $number($row->count); ?></td>
 									</tr>
 								<?php endforeach; ?>
@@ -1693,6 +1703,7 @@ foreach ($this->data['customEventRankings'] ?? [] as $ranking)
 				<p><?php echo Text::_('COM_PUNGAANALYTICS_PRIVACY_NOTE'); ?></p>
 				<?php if ($this->countryStatus !== []) : ?>
 					<p><?php echo Text::sprintf('COM_PUNGAANALYTICS_COUNTRY_DATABASE_STATUS', $escape($formatUtcTimestamp($this->countryStatus['updated_at'] ?? '')), (int) ($this->countryStatus['ipv4_count'] ?? 0), (int) ($this->countryStatus['ipv6_count'] ?? 0)); ?></p>
+					<p class="text-muted"><?php echo Text::sprintf('COM_PUNGAANALYTICS_DATABASE_AGE', $escape($databaseAge($this->countryStatus['release'] ?? ''))); ?></p>
 					<?php if (!(bool) ($this->countryStatus['files_ready'] ?? false)) : ?>
 						<div class="alert alert-danger mb-3"><?php echo Text::_('COM_PUNGAANALYTICS_COUNTRY_DATABASE_UNREADABLE'); ?></div>
 					<?php endif; ?>
@@ -1701,6 +1712,7 @@ foreach ($this->data['customEventRankings'] ?? [] as $ranking)
 				<?php endif; ?>
 				<?php if ($this->asnStatus !== []) : ?>
 					<p><?php echo Text::sprintf('COM_PUNGAANALYTICS_ASN_DATABASE_STATUS', $escape($formatUtcTimestamp($this->asnStatus['updated_at'] ?? '')), (int) ($this->asnStatus['ipv4_count'] ?? 0), (int) ($this->asnStatus['ipv6_count'] ?? 0), (int) ($this->asnStatus['organization_count'] ?? 0)); ?></p>
+					<p class="text-muted"><?php echo Text::sprintf('COM_PUNGAANALYTICS_DATABASE_AGE', $escape($databaseAge($this->asnStatus['release'] ?? ''))); ?></p>
 					<?php if (!(bool) ($this->asnStatus['files_ready'] ?? false)) : ?>
 						<div class="alert alert-danger mb-3"><?php echo Text::_('COM_PUNGAANALYTICS_ASN_DATABASE_UNREADABLE'); ?></div>
 					<?php endif; ?>
@@ -1709,6 +1721,11 @@ foreach ($this->data['customEventRankings'] ?? [] as $ranking)
 				<?php endif; ?>
 				<p><?php echo Text::_('COM_PUNGAANALYTICS_COUNTRY_DATABASE_FORWARD_ONLY'); ?></p>
 				<p><?php echo Text::_('COM_PUNGAANALYTICS_ASN_DATABASE_FORWARD_ONLY'); ?></p>
+				<p><?php echo Text::_('COM_PUNGAANALYTICS_DATABASE_SCHEDULER_NOTE'); ?>
+				<?php if (\Joomla\CMS\Factory::getApplication()->getIdentity()->authorise('core.manage', 'com_scheduler')) : ?>
+					<a href="<?php echo Route::_('index.php?option=com_scheduler&view=tasks'); ?>"><?php echo Text::_('COM_PUNGAANALYTICS_DATABASE_SCHEDULER_LINK'); ?></a>
+				<?php endif; ?>
+				</p>
 				<p><?php echo Text::_('COM_PUNGAANALYTICS_RECLASSIFY_AUTOMATION_DESC'); ?></p>
 				<p class="small text-muted mb-0"><?php echo Text::_('COM_PUNGAANALYTICS_DBIP_ATTRIBUTION'); ?></p>
 			</div>
