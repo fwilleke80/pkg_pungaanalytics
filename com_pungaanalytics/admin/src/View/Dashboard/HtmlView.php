@@ -10,6 +10,7 @@ use Joomla\CMS\Language\Text;
 use Joomla\CMS\Router\Route;
 use Joomla\CMS\MVC\View\HtmlView as BaseHtmlView;
 use Joomla\CMS\Toolbar\ToolbarHelper;
+use Punga\Component\PungaAnalytics\Administrator\Service\ChartAssets;
 use Punga\Component\PungaAnalytics\Administrator\Service\AsnDatabaseService;
 use Punga\Component\PungaAnalytics\Administrator\Service\CountryDatabaseService;
 use Punga\Component\PungaAnalytics\Administrator\Service\CustomEventDefinitionService;
@@ -249,9 +250,9 @@ final class HtmlView extends BaseHtmlView
 		$document = $app->getDocument();
 		$webAssetManager = $document->getWebAssetManager();
 		$webAssetManager->registerAndUseStyle(
-			'com_pungaanalytics.admin.0.15.2',
-			'com_pungaanalytics/admin-0.15.2.css',
-			['version' => '0.15.2']
+			'com_pungaanalytics.admin.0.15.4',
+			'com_pungaanalytics/admin-0.15.4.css',
+			['version' => '0.15.4']
 		);
 		$webAssetManager->registerAndUseScript(
 			'com_pungaanalytics.dashboard.0.13.0',
@@ -259,6 +260,8 @@ final class HtmlView extends BaseHtmlView
 			['version' => '0.13.0'],
 			['defer' => true]
 		);
+
+		ChartAssets::register($webAssetManager);
 
 		$this->addToolbar();
 		parent::display($tpl);

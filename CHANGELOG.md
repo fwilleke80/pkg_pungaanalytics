@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.15.4 — 2026-12-02
+
+- Fix administrator rendering failure caused by the unregistered `bootstrap.tooltip` script dependency. Detect Joomla’s combined `bootstrap.popover` provider (or a separately registered tooltip provider) and retain native SVG titles when neither exists. Preserve chart highlighting and report interactions.
+- Add asset registration regression coverage for combined, separate and missing providers.
+
+## 0.15.3 — 2026-12-02
+
+- Use Joomla Bootstrap tooltips for all administrator SVG chart data, with a short hover delay, plain-text labels and keyboard focus support; retain native SVG titles when JavaScript or Bootstrap is unavailable.
+- Highlight hovered/focused bars and pie slices immediately, dim surrounding data, and respect reduced-motion preferences. Pie tooltips include counts and percentages; sector paths provide individual hit areas.
+- Reinitialise chart interactions after in-place full-report sorting and dispose active tooltips before replacing the report.
+
 ## 0.15.2 — 2026-12-01
 
 - Preserve the Joomla administrator submenu when sorting dashboard tables; full reports sort in place with normal navigation as a fallback.

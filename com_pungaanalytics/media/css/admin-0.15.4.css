@@ -1368,3 +1368,47 @@
     fill: #d5a047;
     background-color: #d5a047;
 }
+
+/* Chart data responds immediately; tooltip display has its own short delay. */
+.pa-chart-datum
+{
+    pointer-events: visiblePainted;
+    transition: filter 120ms ease, opacity 120ms ease;
+}
+
+.pa-chart-datum:hover,
+.pa-chart-datum:focus-visible
+{
+    filter: brightness(1.25) saturate(1.15);
+    opacity: 1;
+}
+
+/* Dimming adjacent marks makes the selection visible even on pale colours. */
+svg:has(.pa-chart-datum:hover, .pa-chart-datum:focus-visible) .pa-chart-datum:not(:hover):not(:focus-visible)
+{
+    opacity: .48;
+}
+
+.pa-chart-datum:focus-visible
+{
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
+.pa-pie-chart__track
+{
+    pointer-events: none;
+}
+
+.pa-chart-tooltip
+{
+    pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce)
+{
+    .pa-chart-datum
+    {
+        transition: none;
+    }
+}

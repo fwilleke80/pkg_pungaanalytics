@@ -48,7 +48,9 @@
             }
             // Keep the surrounding Joomla menu, its current expansion state and toolbar intact.
             const replacement = document.importNode(next, true);
+            form.dispatchEvent(new CustomEvent('pa:report-before-replace', { bubbles: true }));
             form.replaceWith(replacement);
+            replacement.dispatchEvent(new CustomEvent('pa:report-after-replace', { bubbles: true }));
             history.pushState({ paReportSort: true }, '', url);
             lastReportLocation = location.pathname + location.search;
             const selectedSort = url.searchParams.get('sort');

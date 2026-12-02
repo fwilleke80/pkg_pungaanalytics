@@ -9,6 +9,7 @@ use Joomla\CMS\Language\Text;
 use Joomla\CMS\MVC\View\HtmlView as BaseHtmlView;
 use Joomla\CMS\Pagination\Pagination;
 use Joomla\CMS\Toolbar\ToolbarHelper;
+use Punga\Component\PungaAnalytics\Administrator\Service\ChartAssets;
 
 \defined('_JEXEC') or die;
 
@@ -115,17 +116,19 @@ final class HtmlView extends BaseHtmlView
 		$this->pagination->setAdditionalUrlParam('direction', $this->direction);
 
 		$app->getDocument()->getWebAssetManager()->registerAndUseStyle(
-			'com_pungaanalytics.admin.0.15.2',
-			'com_pungaanalytics/admin-0.15.2.css',
-			['version' => '0.15.2']
+			'com_pungaanalytics.admin.0.15.4',
+			'com_pungaanalytics/admin-0.15.4.css',
+			['version' => '0.15.4']
 		);
 
 		$app->getDocument()->getWebAssetManager()->registerAndUseScript(
-			'com_pungaanalytics.report-sort.0.15.2',
-			'com_pungaanalytics/report-sort-0.15.2.js',
-			['version' => '0.15.2'],
+			'com_pungaanalytics.report-sort.0.15.4',
+			'com_pungaanalytics/report-sort-0.15.4.js',
+			['version' => '0.15.4'],
 			['defer' => true]
 		);
+
+		ChartAssets::register($app->getDocument()->getWebAssetManager());
 
 		$reportTitle = $report === 'history'
 			? Text::sprintf(

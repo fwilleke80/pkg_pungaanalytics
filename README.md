@@ -552,6 +552,16 @@ The selected reporting range and child-tab state are kept in Joomla administrato
 user state, so changing range does not add transient parameters to the canonical
 sidebar URL or collapse the component menu.
 
+### Chart interaction
+
+Hover over a bar or pie slice (or focus it using the keyboard) to highlight the
+data point and display its details in Joomla's Bootstrap tooltip. Pie chart
+tooltips include the count and share of the displayed total. The tooltip opens
+after a short delay, and neighbouring data points dim while the selected point
+remains highlighted. Press Escape to dismiss the tooltip. Exact values remain
+available in the corresponding tables. The chart script detects Joomla’s registered Bootstrap popover/tooltip provider rather than requiring a fixed asset name. If JavaScript or the Bootstrap tooltip
+asset is unavailable, the charts retain their native SVG titles.
+
 ## Administrator dashboard module
 
 The package includes a small administrator module for seeing the most useful

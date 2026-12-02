@@ -12,8 +12,8 @@ import shutil
 from playwright.sync_api import sync_playwright
 
 MEDIA = Path(__file__).resolve().parents[1] / 'com_pungaanalytics' / 'media'
-CSS = (MEDIA / 'css' / 'admin-0.15.2.css').read_text()
-JS = (MEDIA / 'js' / 'report-sort-0.15.2.js').read_text()
+CSS = (MEDIA / 'css' / 'admin-0.15.4.css').read_text()
+JS = (MEDIA / 'js' / 'report-sort-0.15.4.js').read_text()
 
 
 def report(descending: bool = False) -> str:

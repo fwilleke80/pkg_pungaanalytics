@@ -43,7 +43,7 @@ $svgNumber = static fn(float $value): string => number_format($value, 2, '.', ''
             <p class="pa-empty"><?php echo Text::_('COM_PUNGAANALYTICS_NO_DATA'); ?></p>
         <?php else : ?>
             <div class="pa-chart-scroll">
-                <svg class="pa-sentinel-chart__svg" viewBox="0 0 <?php echo $sentinelWidth; ?> 190" role="img" aria-label="<?php echo $escape($sentinelChartTitle); ?>">
+                <svg class="pa-sentinel-chart__svg" viewBox="0 0 <?php echo $sentinelWidth; ?> 190" role="group" aria-label="<?php echo $escape($sentinelChartTitle); ?>">
                     <?php for ($line = 0; $line <= 4; $line++) : $y = $sentinelTop + $sentinelHeight * $line / 4; ?>
                         <line class="pa-chart-gridline" x1="<?php echo $sentinelLeft; ?>" x2="<?php echo $sentinelWidth - $sentinelRight; ?>" y1="<?php echo $y; ?>" y2="<?php echo $y; ?>"/>
                         <text class="pa-chart-axis-label" x="<?php echo $sentinelLeft - 7; ?>" y="<?php echo $y + 4; ?>" text-anchor="end"><?php echo $number((int) round($sentinelPeak * (4 - $line) / 4)); ?></text>
@@ -55,7 +55,7 @@ $svgNumber = static fn(float $value): string => number_format($value, 2, '.', ''
                             $height = $value > 0 ? max(.7, $value / $sentinelPeak * $sentinelHeight) : 0;
                             $x = $center + ($seriesIndex - 1) * $sentinelBarWidth;
                     ?>
-                        <rect class="pa-sentinel-<?php echo $key; ?>" x="<?php echo $svgNumber($x); ?>" y="<?php echo $svgNumber($sentinelTop + $sentinelHeight - $height); ?>" width="<?php echo $svgNumber($sentinelBarWidth); ?>" height="<?php echo $svgNumber($height); ?>"><title><?php echo $escape($period . ' UTC · ' . $sentinelSeriesLabels[$key] . ': ' . $number($value)); ?></title></rect>
+                        <rect class="pa-chart-datum pa-sentinel-<?php echo $key; ?>" role="img"<?php echo $value > 0 ? ' tabindex="0"' : ''; ?> x="<?php echo $svgNumber($x); ?>" y="<?php echo $svgNumber($sentinelTop + $sentinelHeight - $height); ?>" width="<?php echo $svgNumber($sentinelBarWidth); ?>" height="<?php echo $svgNumber($height); ?>"><title><?php echo $escape($period . ' UTC · ' . $sentinelSeriesLabels[$key] . ': ' . $number($value)); ?></title></rect>
                         <?php endforeach; ?>
                         <?php if ($index % $sentinelTickInterval === 0) : ?>
                             <text class="pa-chart-date-label" x="<?php echo $svgNumber($center); ?>" y="172" text-anchor="middle"><?php echo $escape($sentinelFormat($period)); ?></text>

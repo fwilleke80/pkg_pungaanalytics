@@ -46,7 +46,7 @@ foreach ($rows as $row)
 		<svg class="pa-daily-chart__svg"
 			viewBox="0 0 <?php echo $chartWidth; ?> <?php echo $chartHeight; ?>"
 			preserveAspectRatio="xMidYMid meet"
-			role="img"
+			role="group"
 			aria-label="<?php echo $escape($ariaLabel); ?>">
 			<?php for ($line = 0; $line <= 4; $line++) :
 				$lineY = $plotTop + ($line * ($plotHeight / 4.0));
@@ -73,7 +73,7 @@ foreach ($rows as $row)
 				$label = (string) ($labels[$bucket] ?? $bucket);
 				$tickLabel = (string) ($tickLabels[$bucket] ?? '');
 			?>
-				<rect x="<?php echo number_format($x, 1, '.', ''); ?>"
+				<rect class="pa-chart-datum" role="img"<?php echo $value > 0 ? ' tabindex="0"' : ''; ?> x="<?php echo number_format($x, 1, '.', ''); ?>"
 					y="<?php echo number_format($y, 1, '.', ''); ?>"
 					width="<?php echo number_format($barWidth, 1, '.', ''); ?>"
 					height="<?php echo number_format($height, 1, '.', ''); ?>"

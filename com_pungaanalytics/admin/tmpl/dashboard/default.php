@@ -874,7 +874,7 @@ foreach ($this->data['customEventRankings'] ?? [] as $ranking)
 										<svg class="pa-daily-chart__svg"
 											viewBox="0 0 <?php echo $trendChartWidth; ?> <?php echo $trendChartHeight; ?>"
 											preserveAspectRatio="xMidYMid meet"
-											role="img"
+											role="group"
 											aria-label="<?php echo Text::_('COM_PUNGAANALYTICS_TREND_CHART_LABEL'); ?>">
 											<?php for ($line = 0; $line <= 4; $line++) :
 												$lineY = $trendPlotTop + ($line * ($trendPlotHeight / 4.0));
@@ -903,7 +903,7 @@ foreach ($this->data['customEventRankings'] ?? [] as $ranking)
 													$x = $groupX + ($seriesIndex * ($trendBarWidth + $trendBarGap));
 													$y = $trendPlotTop + $trendPlotHeight - $height;
 												?>
-													<rect x="<?php echo number_format($x, 1, '.', ''); ?>"
+													<rect class="pa-chart-datum" role="img"<?php echo $value > 0 ? ' tabindex="0"' : ''; ?> x="<?php echo number_format($x, 1, '.', ''); ?>"
 														y="<?php echo number_format($y, 1, '.', ''); ?>"
 														width="<?php echo number_format($trendBarWidth, 1, '.', ''); ?>"
 														height="<?php echo number_format($height, 1, '.', ''); ?>"
@@ -1495,55 +1495,7 @@ foreach ($this->data['customEventRankings'] ?? [] as $ranking)
 						<?php if ($isCountry) : ?>
 							<p class="pa-panel-note"><?php echo Text::_('COM_PUNGAANALYTICS_COUNTRY_NEW_EVENTS_ONLY'); ?></p>
 						<?php endif; ?>
-						<?php if ($isPie) :
-							$pieTotal = array_sum(array_map(static fn(object $row): int => (int) $row->count, $rows));
-							$pieOffset = 0.0;
-						?>
-							<div class="pa-pie-wrap">
-								<div class="pa-pie-chart">
-									<svg width="200" height="200" viewBox="0 0 120 120" role="img" aria-label="<?php echo $escape($title); ?>">
-										<circle class="pa-pie-chart__track" cx="60" cy="60" r="30" pathLength="100"></circle>
-										<?php foreach ($rows as $rowIndex => $row) :
-											$piePercentage = $pieTotal > 0 ? (((int) $row->count / $pieTotal) * 100.0) : 0.0;
-											$pieRemainder = max(0.0, 100.0 - $piePercentage);
-											$rowLabel = $isCountry ? $countryName((string) $row->label) : (string) $row->label;
-										?>
-											<circle cx="60"
-												cy="60"
-												r="30"
-												pathLength="100"
-												fill="none"
-												stroke="<?php echo $escape($piePalette[$rowIndex % \count($piePalette)]); ?>"
-												stroke-width="60"
-												stroke-dasharray="<?php echo number_format($piePercentage, 4, '.', ''); ?> <?php echo number_format($pieRemainder, 4, '.', ''); ?>"
-												stroke-dashoffset="<?php echo number_format(-$pieOffset, 4, '.', ''); ?>"
-												stroke-linecap="butt"
-												transform="rotate(-90 60 60)">
-												<title><?php echo $escape($rowLabel . ': ' . $number($row->count)); ?></title>
-											</circle>
-										<?php
-											$pieOffset += $piePercentage;
-										endforeach;
-										?>
-									</svg>
-								</div>
-								<ul class="pa-pie-legend">
-									<?php foreach ($rows as $rowIndex => $row) :
-										$piePercentage = $pieTotal > 0 ? (((int) $row->count / $pieTotal) * 100.0) : 0.0;
-										$pieColor = $piePalette[$rowIndex % \count($piePalette)];
-										$rowLabel = $isCountry ? $countryName((string) $row->label) : (string) $row->label;
-									?>
-										<li>
-											<svg class="pa-pie-legend__swatch" width="11" height="11" viewBox="0 0 11 11" aria-hidden="true" focusable="false">
-												<circle cx="5.5" cy="5.5" r="5" fill="<?php echo $escape($pieColor); ?>"></circle>
-											</svg>
-											<span><?php echo $escape($rowLabel); ?></span>
-											<strong><?php echo number_format($piePercentage, 1); ?>%</strong>
-										</li>
-									<?php endforeach; ?>
-								</ul>
-							</div>
-						<?php endif; ?>
+						<?php if ($isPie) : require __DIR__ . '/audiencepie.php'; endif; ?>
 							<table class="table pa-table mb-0" id="pa-table-<?php echo $escape($report); ?>">
 								<thead>
 									<tr>

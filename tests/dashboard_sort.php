@@ -35,6 +35,15 @@ namespace Joomla\CMS\Toolbar
         public static function preferences(string $component): void {}
     }
 }
+namespace Joomla\CMS\WebAsset
+{
+    class WebAssetManager
+    {
+        public function assetExists(string $type, string $name): bool { return $type === 'script' && $name === 'bootstrap.popover'; }
+        public function registerAndUseStyle(mixed ...$args): void {}
+        public function registerAndUseScript(mixed ...$args): void {}
+    }
+}
 namespace Joomla\CMS\MVC\View
 {
     class HtmlView
@@ -43,7 +52,7 @@ namespace Joomla\CMS\MVC\View
         {
             return new class {
                 public function getDashboardData(mixed ...$args): array { return ['args' => $args]; }
-                public function getInstalledVersion(): string { return '0.15.2'; }
+                public function getInstalledVersion(): string { return '0.15.4'; }
             };
         }
         public function display($tpl = null): void {}
@@ -63,6 +72,7 @@ namespace
     use Joomla\CMS\Factory;
     use Punga\Component\PungaAnalytics\Administrator\View\Dashboard\HtmlView;
     define('_JEXEC', 1);
+    require __DIR__ . '/../com_pungaanalytics/admin/src/Service/ChartAssets.php';
     require __DIR__ . '/../com_pungaanalytics/admin/src/View/Dashboard/HtmlView.php';
 
     /** @param bool $ok Assertion. @param string $name Test case. */
@@ -90,10 +100,7 @@ namespace
             return new class {
                 public function getWebAssetManager(): object
                 {
-                    return new class {
-                        public function registerAndUseStyle(mixed ...$args): void {}
-                        public function registerAndUseScript(mixed ...$args): void {}
-                    };
+                    return new \Joomla\CMS\WebAsset\WebAssetManager();
                 }
             };
         }
